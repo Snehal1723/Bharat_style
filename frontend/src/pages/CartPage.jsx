@@ -1,3 +1,13 @@
+function isRenderableImage(src = "") {
+  if (!src || typeof src !== "string") return false;
+  return (
+    src.startsWith("data:image/") ||
+    src.startsWith("http://") ||
+    src.startsWith("https://") ||
+    src.startsWith("/")
+  );
+}
+
 function CartPage({
   items,
   totalAmount,
@@ -35,53 +45,70 @@ function CartPage({
         ) : (
           <>
             <div className="cart-page-items">
-              {items.map((item) => (
-                <div className="cart-page-row" key={item.cartKey}>
-                  {item.image && (
-                    <img
-                      src={item.image}
-                      alt={item.name}
-                      className="cart-page-thumb"
-                    />
-                  )}
-                  <div className="cart-page-info">
-                    <h3>{item.name}</h3>
-                    {item.isCustom && (
-                      <p>
-                        Print File: <strong>{item.designName}</strong> ·{" "}
-                        {item.printPlacement}
-                      </p>
-                    )}
-                    <span>₹{item.price} each</span>
-                  </div>
+              {items.map((item) => {
+                const showImg = isRenderableImage(item.image);
 
-                  <div className="cart-page-controls">
-                    <button
-                      type="button"
-                      onClick={() => onUpdateQty(item.cartKey, -1)}
-                    >
-                      −
-                    </button>
-                    <span>{item.qty}</span>
-                    <button
-                      type="button"
-                      onClick={() => onUpdateQty(item.cartKey, 1)}
-                    >
-                      +
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onRemove(item.cartKey)}
-                    >
-                      Remove
-                    </button>
-                  </div>
+                return (
+                  <div className="cart-page-row" key={item.cartKey}>
+                    {showImg ? (
+                      <img
+                        src={item.image}
+                        alt={item.name}
+                        className="cart-page-thumb"
+                        onError={(e) => {
+                          e.currentTarget.style.display = "none";
+                          const fallback = e.currentTarget.nextElementSibling;
+                          if (fallback) fallback.style.display = "flex";
+                        }}
+                      />
+                    ) : null}
 
-                  <strong className="cart-page-subtotal">
-                    ₹{item.price * item.qty}
-                  </strong>
-                </div>
-              ))}
+                    <div
+                      className="cart-page-thumb cart-thumb-fallback"
+                      style={{ display: showImg ? "none" : "flex" }}
+                    >
+                      <span>{item.isCustom ? "CUSTOM" : "TEE"}</span>
+                    </div>
+
+                    <div className="cart-page-info">
+                      <h3>{item.name}</h3>
+                      {item.isCustom && (
+                        <p>
+                          Print File: <strong>{item.designName}</strong> ·{" "}
+                          {item.printPlacement}
+                        </p>
+                      )}
+                      <span>₹{item.price} each</span>
+                    </div>
+
+                    <div className="cart-page-controls">
+                      <button
+                        type="button"
+                        onClick={() => onUpdateQty(item.cartKey, -1)}
+                      >
+                        −
+                      </button>
+                      <span>{item.qty}</span>
+                      <button
+                        type="button"
+                        onClick={() => onUpdateQty(item.cartKey, 1)}
+                      >
+                        +
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onRemove(item.cartKey)}
+                      >
+                        Remove
+                      </button>
+                    </div>
+
+                    <strong className="cart-page-subtotal">
+                      ₹{item.price * item.qty}
+                    </strong>
+                  </div>
+                );
+              })}
             </div>
 
             <div className="cart-page-footer">

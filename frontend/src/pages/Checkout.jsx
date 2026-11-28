@@ -2,6 +2,16 @@ import { useState } from "react";
 
 const API_URL = "http://localhost:8000";
 
+function isRenderableImage(src = "") {
+  if (!src || typeof src !== "string") return false;
+  return (
+    src.startsWith("data:image/") ||
+    src.startsWith("http://") ||
+    src.startsWith("https://") ||
+    src.startsWith("/")
+  );
+}
+
 function loadRazorpayScript() {
   return new Promise((resolve) => {
     if (window.Razorpay) {
@@ -35,6 +45,7 @@ function Checkout({
   const [message, setMessage] = useState("");
   const [paymentSuccess, setPaymentSuccess] = useState(false);
   const [paymentId, setPaymentId] = useState("");
+  const [confirmedAmount, setConfirmedAmount] = useState(payAmount);
 
   const handleChange = (e) => {
     setCustomer((prev) => ({ ...prev, [e.target.name]: e.target.value }));
@@ -59,6 +70,8 @@ function Checkout({
       return;
     }
 
+    const amountToCharge = payAmount;
+    setConfirmedAmount(amountToCharge);
     setLoading(true);
 
     try {
@@ -71,7 +84,7 @@ function Checkout({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          amount: Math.round(payAmount * 100),
+          amount: Math.round(amountToCharge * 100),
         }),
       });
 
@@ -109,7 +122,7 @@ function Checkout({
           delivery_address: customer.address,
           items: itemsSummary,
         },
-        theme: { color: "#e76b22" },
+        theme: { color: "#d95d39" },
         handler: async function (response) {
           try {
             setMessage("Verifying payment...");
@@ -121,7 +134,7 @@ function Checkout({
                 razorpay_payment_id: response.razorpay_payment_id,
                 razorpay_signature: response.razorpay_signature,
               }),
-            })
+            });
 
             const verifyData = await verifyResponse.json();
             if (!verifyResponse.ok || !verifyData.success) {
@@ -170,7 +183,7 @@ function Checkout({
           <h1>Payment Successful!</h1>
           <p>Thank you for shopping with Bharat Style.</p>
           <p>
-            <strong>Amount:</strong> ₹{payAmount}
+            <strong>Amount:</strong> ₹{confirmedAmount}
           </p>
           <p>
             <strong>Payment ID:</strong> {paymentId}
@@ -200,21 +213,33 @@ function Checkout({
         <p className="checkout-subtitle">Complete Your Order</p>
 
         {cartItems.length > 0 ? (
-          cartItems.map((item) => (
-            <div className="checkout-product" key={item.cartKey}>
-              <div>
-                <h3>
-                  {item.name} × {item.qty}
-                </h3>
-                {item.isCustom && (
-                  <p>
-                    Print: {item.designName} · {item.printPlacement}
-                  </p>
-                )}
+          cartItems.map((item) => {
+            const hasThumb = isRenderableImage(item.image);
+            return (
+              <div className="checkout-product" key={item.cartKey}>
+                <div className="checkout-item-left">
+                  {hasThumb && (
+                    <img
+                      src={item.image}
+                      alt={item.name}
+                      className="checkout-item-thumb"
+                    />
+                  )}
+                  <div>
+                    <h3>
+                      {item.name} × {item.qty}
+                    </h3>
+                    {item.isCustom && (
+                      <p>
+                        Print: {item.designName} · {item.printPlacement}
+                      </p>
+                    )}
+                  </div>
+                </div>
+                <strong>₹{item.price * item.qty}</strong>
               </div>
-              <strong>₹{item.price * item.qty}</strong>
-            </div>
-          ))
+            );
+          })
         ) : (
           <div className="checkout-product">
             <div>

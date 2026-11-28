@@ -61,11 +61,13 @@ function CustomizePage({ draft, setDraft, onAddCustomToCart }) {
                 setDraft((prev) => ({ ...prev, color: e.target.value }))
               }
             >
-              {["Black", "White", "Olive", "Navy"].map((col) => (
-                <option key={col} value={col}>
-                  {col}
-                </option>
-              ))}
+              {["Black", "White", "Indigo Slate", "Coral", "Marigold", "Olive", "Navy"].map(
+                (col) => (
+                  <option key={col} value={col}>
+                    {col}
+                  </option>
+                )
+              )}
             </select>
           </label>
 
@@ -88,6 +90,10 @@ function CustomizePage({ draft, setDraft, onAddCustomToCart }) {
       <Customize
         file={draft.file}
         preview={draft.preview}
+        teeColor={draft.color}
+        teeSize={draft.size}
+        printPlacement={draft.printPlacement}
+        teeName={draft.teeName}
         onFileChange={(file, preview) =>
           setDraft((prev) => ({ ...prev, file, preview }))
         }

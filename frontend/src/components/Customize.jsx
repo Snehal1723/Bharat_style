@@ -1,8 +1,160 @@
 import { useRef, useState } from "react";
 
-function Customize({ file, preview, onFileChange }) {
+const TEE_COLOR_MAP = {
+  Black: {
+    bg: "#18181b",
+    shade: "#27272a",
+    text: "#ffffff",
+    border: "#27272a",
+    trim: "#3f3f46",
+  },
+  White: {
+    bg: "#f8fafc",
+    shade: "#e2e8f0",
+    text: "#0f292f",
+    border: "#cbd5e1",
+    trim: "#cbd5e1",
+  },
+  "Indigo Slate": {
+    bg: "#14213d",
+    shade: "#1f335c",
+    text: "#ffffff",
+    border: "#1f335c",
+    trim: "#2d487d",
+  },
+  Navy: {
+    bg: "#1e293b",
+    shade: "#334155",
+    text: "#ffffff",
+    border: "#334155",
+    trim: "#475569",
+  },
+  Vermilion: {
+    bg: "#c94a20",
+    shade: "#e05a2b",
+    text: "#ffffff",
+    border: "#9e3715",
+    trim: "#f0784e",
+  },
+  Marigold: {
+    bg: "#d99600",
+    shade: "#f2a900",
+    text: "#14213d",
+    border: "#b87f00",
+    trim: "#ffbe2e",
+  },
+  Olive: {
+    bg: "#3f4d36",
+    shade: "#536347",
+    text: "#ffffff",
+    border: "#2d3826",
+    trim: "#677a59",
+  },
+  Coral: {
+    bg: "#d95d39",
+    shade: "#e67858",
+    text: "#ffffff",
+    border: "#b34525",
+    trim: "#f08c70",
+  },
+};
+
+function getPlacementClass(placement = "") {
+  const p = placement.toLowerCase();
+  if (p.includes("back")) return "bs-print-back";
+  if (p.includes("pocket") || p.includes("left chest")) return "bs-print-pocket";
+  if (p.includes("full") || p.includes("center") || p.includes("front + back")) {
+    return "bs-print-full";
+  }
+  return "bs-print-chest";
+}
+
+function FullTeeMockup({
+  palette,
+  teeColor,
+  teeSize,
+  printPlacement,
+  teeName,
+  preview,
+  file,
+  isEmpty = false,
+}) {
+  const isBackView = printPlacement.toLowerCase().includes("back");
+  const placementClass = getPlacementClass(printPlacement);
+  const teeStyle = {
+    "--tee-bg": palette.bg,
+    "--tee-shade": palette.shade,
+    "--tee-border": palette.border,
+    "--tee-trim": palette.trim,
+  };
+
+  return (
+    <div className="bs-tee-wrapper" style={teeStyle}>
+      <div className="bs-tee-top-meta">
+        <span className="bs-tee-pill">
+          {teeColor} · Size {teeSize} · {isBackView ? "BACK" : "FRONT"}
+        </span>
+      </div>
+
+      <div className="bs-tee-silhouette">
+        <div className="bs-tee-sleeve bs-tee-sleeve-left" />
+
+        <div className="bs-tee-torso">
+          <div
+            className={`bs-tee-collar ${isBackView ? "bs-tee-collar-back" : ""}`}
+          />
+
+          <div className={`bs-tee-print-box ${placementClass}`}>
+            {isEmpty ? (
+              <div className="bs-tee-placeholder">
+                <span>{printPlacement}</span>
+                <small>Upload artwork to preview</small>
+              </div>
+            ) : preview ? (
+              <img
+                src={preview}
+                alt={`${teeName} with ${file?.name || "print"}`}
+                className="bs-tee-graphic"
+              />
+            ) : (
+              <div className="bs-tee-pdf" style={{ color: palette.text }}>
+                <span>📄 PDF</span>
+                <small>{file?.name}</small>
+              </div>
+            )}
+          </div>
+        </div>
+
+        <div className="bs-tee-sleeve bs-tee-sleeve-right" />
+      </div>
+
+      <p className="bs-tee-caption">
+        <strong>{teeName}</strong> · {printPlacement}
+      </p>
+    </div>
+  );
+}
+
+function Customize({
+  file,
+  preview,
+  onFileChange,
+  teeColor = "Black",
+  teeSize = "L",
+  printPlacement = "Front Chest Print",
+  teeName = "Custom Tee",
+}) {
   const [error, setError] = useState("");
+  const [viewMode, setViewMode] = useState("mockup");
   const inputRef = useRef(null);
+
+  const palette = TEE_COLOR_MAP[teeColor] || {
+    bg: "#14213d",
+    shade: "#1f335c",
+    text: "#ffffff",
+    border: "#1f335c",
+    trim: "#2d487d",
+  };
 
   const handleFileUpload = (event) => {
     const selectedFile = event.target.files?.[0];
@@ -27,21 +179,27 @@ function Customize({ file, preview, onFileChange }) {
       return;
     }
 
-    setError("");
-    const nextPreview =
-      selectedFile.type === "application/pdf"
-        ? ""
-        : URL.createObjectURL(selectedFile);
-    onFileChange?.(selectedFile, nextPreview);
+    if (selectedFile.type === "application/pdf") {
+      setError("");
+      onFileChange?.(selectedFile, "");
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      setError("");
+      const dataUrl = typeof reader.result === "string" ? reader.result : "";
+      onFileChange?.(selectedFile, dataUrl);
+    };
+    reader.onerror = () => {
+      setError("Could not read image preview.");
+    };
+    reader.readAsDataURL(selectedFile);
   };
 
   const removeFile = () => {
     setError("");
-    if (preview) {
-      URL.revokeObjectURL(preview);
-    }
     onFileChange?.(null, "");
-
     if (inputRef.current) {
       inputRef.current.value = "";
     }
@@ -53,8 +211,8 @@ function Customize({ file, preview, onFileChange }) {
         <p className="eyebrow">CREATE YOUR OWN STYLE</p>
         <h2>CUSTOMIZE YOUR T-SHIRT</h2>
         <p>
-          Upload your own logo, artwork or image.
-          We will help turn your idea into a custom T-shirt.
+          Upload your own logo, artwork or image. See how your print looks on a
+          full T-shirt before adding to cart.
         </p>
       </div>
 
@@ -64,8 +222,8 @@ function Customize({ file, preview, onFileChange }) {
           <h3>Upload Your Design</h3>
 
           <p>
-            Upload your company logo, personal artwork
-            or customized T-shirt image.
+            Upload your company logo, personal artwork or customized T-shirt
+            image.
           </p>
 
           <input
@@ -92,11 +250,41 @@ function Customize({ file, preview, onFileChange }) {
         </div>
 
         <div className="design-preview">
-          <h3>Design Preview</h3>
+          <div className="bs-preview-head">
+            <h3>T-Shirt &amp; Design Preview</h3>
+            {file && (
+              <div className="bs-view-switch" role="group" aria-label="Preview view">
+                <button
+                  type="button"
+                  className={viewMode === "mockup" ? "active" : ""}
+                  onClick={() => setViewMode("mockup")}
+                >
+                  Full Tee
+                </button>
+                <button
+                  type="button"
+                  className={viewMode === "original" ? "active" : ""}
+                  onClick={() => setViewMode("original")}
+                >
+                  Raw Design
+                </button>
+              </div>
+            )}
+          </div>
 
           {file ? (
             <div className="preview-card">
-              {preview ? (
+              {viewMode === "mockup" ? (
+                <FullTeeMockup
+                  palette={palette}
+                  teeColor={teeColor}
+                  teeSize={teeSize}
+                  printPlacement={printPlacement}
+                  teeName={teeName}
+                  preview={preview}
+                  file={file}
+                />
+              ) : preview ? (
                 <img src={preview} alt="Uploaded design" />
               ) : (
                 <div className="pdf-preview">
@@ -118,9 +306,15 @@ function Customize({ file, preview, onFileChange }) {
               </button>
             </div>
           ) : (
-            <div className="empty-preview">
-              <span style={{ fontSize: "45px" }}>🖼️</span>
-              <p>Your uploaded design will appear here</p>
+            <div className="bs-empty-tee-box">
+              <FullTeeMockup
+                palette={palette}
+                teeColor={teeColor}
+                teeSize={teeSize}
+                printPlacement={printPlacement}
+                teeName={teeName}
+                isEmpty
+              />
             </div>
           )}
         </div>

@@ -729,3 +729,447 @@
     width: 100%;
   }
 }
+
+/* ===== Full T-Shirt Silhouette Preview (Sleeves + Collar + Torso) ===== */
+.bs-preview-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid #eef2f1;
+}
+
+.bs-preview-head h3 {
+  margin-bottom: 0;
+}
+
+.bs-view-switch {
+  display: inline-flex;
+  background: #f3f6f6;
+  border: 1px solid #dce4e2;
+  border-radius: 8px;
+  padding: 3px;
+  gap: 4px;
+}
+
+.bs-view-switch button {
+  border: none;
+  background: transparent;
+  color: #52676d;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 6px 11px;
+  border-radius: 6px;
+}
+
+.bs-view-switch button.active {
+  background: #0f292f;
+  color: #ffffff;
+}
+
+.bs-empty-tee-box {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding-top: 12px;
+}
+
+.bs-tee-wrapper {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+}
+
+.bs-tee-top-meta {
+  display: flex;
+  justify-content: center;
+}
+
+.bs-tee-pill {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.7px;
+  text-transform: uppercase;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: #f4f7f7;
+  color: #0f292f;
+  border: 1px solid #dce4e2;
+}
+
+.bs-tee-silhouette {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  filter: drop-shadow(0 14px 24px rgba(15, 41, 47, 0.16));
+}
+
+.bs-tee-sleeve {
+  width: 66px;
+  height: 92px;
+  margin-top: 8px;
+  background: linear-gradient(180deg, var(--tee-shade) 0%, var(--tee-bg) 100%);
+  border: 1.5px solid var(--tee-border);
+  flex-shrink: 0;
+}
+
+.bs-tee-sleeve-left {
+  margin-right: -8px;
+  border-radius: 26px 4px 10px 14px;
+  transform: rotate(22deg);
+  border-right: none;
+}
+
+.bs-tee-sleeve-right {
+  margin-left: -8px;
+  border-radius: 4px 26px 14px 10px;
+  transform: rotate(-22deg);
+  border-left: none;
+}
+
+.bs-tee-torso {
+  position: relative;
+  width: 168px;
+  min-height: 238px;
+  background: linear-gradient(170deg, var(--tee-shade) 0%, var(--tee-bg) 100%);
+  border: 1.5px solid var(--tee-border);
+  border-radius: 16px 16px 12px 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 0 14px 18px;
+  z-index: 2;
+}
+
+.bs-tee-collar {
+  width: 68px;
+  height: 24px;
+  background: #ffffff;
+  border: 3px solid var(--tee-trim);
+  border-top: none;
+  border-radius: 0 0 40px 40px;
+  box-shadow: inset 0 3px 6px rgba(0, 0, 0, 0.18);
+  margin-bottom: 12px;
+}
+
+.bs-tee-collar-back {
+  height: 14px;
+  border-radius: 0 0 14px 14px;
+}
+
+.bs-tee-print-box {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.2s ease;
+}
+
+.bs-print-chest {
+  width: 96px;
+  height: 96px;
+  margin-top: 4px;
+}
+
+.bs-print-pocket {
+  width: 54px;
+  height: 54px;
+  align-self: flex-start;
+  margin-left: 14px;
+  margin-top: 4px;
+}
+
+.bs-print-full {
+  width: 124px;
+  height: 124px;
+  margin-top: 2px;
+}
+
+.bs-print-back {
+  width: 108px;
+  height: 108px;
+  margin-top: 10px;
+}
+
+.bs-tee-graphic {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  border-radius: 6px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+}
+
+.bs-tee-placeholder {
+  width: 100%;
+  min-height: 86px;
+  padding: 8px;
+  border: 1.5px dashed rgba(255, 255, 255, 0.55);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  backdrop-filter: blur(2px);
+}
+
+.bs-tee-placeholder span {
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.4px;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
+}
+
+.bs-tee-placeholder small {
+  font-size: 8px;
+  opacity: 0.9;
+  margin-top: 2px;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
+}
+
+.bs-tee-pdf {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 8px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.16);
+  font-size: 10px;
+  font-weight: 800;
+  text-align: center;
+}
+
+.bs-tee-pdf small {
+  font-size: 8px;
+  max-width: 86px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bs-tee-caption {
+  font-size: 12px;
+  color: #52676d;
+  text-align: center;
+}
+
+@media (max-width: 420px) {
+  .bs-tee-sleeve {
+    width: 52px;
+    height: 76px;
+  }
+
+  .bs-tee-torso {
+    width: 146px;
+    min-height: 210px;
+  }
+}
+
+/* ===== T-Shirt Mockup Preview in Customize ===== */
+.preview-header-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.preview-header-row h3 {
+  margin-bottom: 0;
+}
+
+.preview-toggle-pills {
+  display: inline-flex;
+  background: #f3f6f6;
+  border: 1px solid #dce4e2;
+  border-radius: 8px;
+  padding: 3px;
+  gap: 3px;
+}
+
+.preview-toggle-pills button {
+  border: none;
+  background: transparent;
+  color: #52676d;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 5px 10px;
+  border-radius: 6px;
+}
+
+.preview-toggle-pills button.active {
+  background: #0f292f;
+  color: #ffffff;
+}
+
+.tee-mockup-stage,
+.tee-empty-mockup-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding-top: 8px;
+}
+
+.tee-shirt-canvas {
+  position: relative;
+  width: 245px;
+  min-height: 275px;
+  border-radius: 44px 44px 18px 18px;
+  border: 2px solid #27272a;
+  box-shadow: 0 16px 32px rgba(15, 41, 47, 0.16);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 28px 20px 24px;
+  overflow: hidden;
+}
+
+.tee-collar {
+  width: 78px;
+  height: 28px;
+  border-bottom-left-radius: 42px;
+  border-bottom-right-radius: 42px;
+  border: 3px solid rgba(255, 255, 255, 0.25);
+  border-top: none;
+  background: rgba(0, 0, 0, 0.16);
+  margin-bottom: 10px;
+}
+
+.tee-collar-back {
+  height: 16px;
+  border-radius: 10px;
+}
+
+.tee-meta-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.9);
+  color: #0f292f;
+  margin-bottom: 10px;
+  z-index: 2;
+}
+
+.tee-print-zone {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.2s ease;
+  z-index: 2;
+}
+
+.tee-print-chest {
+  width: 112px;
+  height: 112px;
+  margin-top: 6px;
+}
+
+.tee-print-pocket {
+  width: 68px;
+  height: 68px;
+  align-self: flex-start;
+  margin-left: 24px;
+  margin-top: 6px;
+}
+
+.tee-print-full {
+  width: 144px;
+  height: 144px;
+  margin-top: 4px;
+}
+
+.tee-print-back {
+  width: 124px;
+  height: 124px;
+  margin-top: 10px;
+}
+
+.tee-print-artwork {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  border-radius: 6px;
+  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.28));
+}
+
+.tee-print-placeholder {
+  border: 1.5px dashed rgba(255, 255, 255, 0.55);
+  border-radius: 10px;
+  padding: 10px;
+  flex-direction: column;
+  text-align: center;
+  color: rgba(255, 255, 255, 0.9);
+  background: rgba(0, 0, 0, 0.14);
+}
+
+.tee-print-placeholder span {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.5px;
+}
+
+.tee-print-placeholder small {
+  font-size: 9px;
+  opacity: 0.85;
+  margin-top: 3px;
+}
+
+.tee-pdf-badge {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 10px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.14);
+  font-size: 11px;
+  font-weight: 800;
+  text-align: center;
+}
+
+.tee-pdf-badge small {
+  font-size: 9px;
+  font-weight: 500;
+  max-width: 110px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tee-placement-caption {
+  font-size: 12px;
+  color: #52676d;
+  text-align: center;
+}
+
+
+.checkout-item-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.checkout-item-thumb {
+  width: 48px;
+  height: 48px;
+  object-fit: cover;
+  border-radius: 8px;
+  border: 1px solid #dce4e2;
+  flex-shrink: 0;
+}
