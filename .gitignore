@@ -3,3 +3,12 @@ backend/__pycache__/
 backend/*.pyc
 backend/venv/
 frontend/node_modules/
+__pycache__/
+*.py[cod]
+*.sqlite3
+*.db
+.env
+.env.*
+!.env.example
+node_modules/
+dist/
