@@ -16,9 +16,13 @@ const EMPTY_PRODUCT = {
   name: "",
   category: "MEN",
   price: "",
+  mrp: "",
   stock: "20",
   image: "",
   description: "",
+  is_combo: false,
+  pack_qty: "1",
+  pack_label: "",
 };
 
 const EMPTY_ORDER = {
@@ -55,7 +59,8 @@ function statusClass(status = "") {
 
 function AdminPage({ onGoHome }) {
   const [tokenInput, setTokenInput] = useState(
-    () => sessionStorage.getItem(TOKEN_KEY) || import.meta.env.VITE_ADMIN_TOKEN || ""
+    () =>
+      sessionStorage.getItem(TOKEN_KEY) || import.meta.env.VITE_ADMIN_TOKEN || ""
   );
   const [adminToken, setAdminToken] = useState(
     () => sessionStorage.getItem(TOKEN_KEY) || ""
@@ -96,7 +101,10 @@ function AdminPage({ onGoHome }) {
       notify("Synced with PostgreSQL.");
     } catch (err) {
       const msg = err.message || "Could not sync with backend API.";
-      if (msg.toLowerCase().includes("401") || msg.toLowerCase().includes("token")) {
+      if (
+        msg.toLowerCase().includes("401") ||
+        msg.toLowerCase().includes("token")
+      ) {
         setAuthError("Invalid admin token. Please sign in again.");
         setUnlocked(false);
       } else {
@@ -152,7 +160,14 @@ function AdminPage({ onGoHome }) {
   const handleAddProduct = async (e) => {
     e.preventDefault();
     const price = Number(productForm.price);
+    const mrpVal = productForm.mrp ? Number(productForm.mrp) : null;
     const stock = Math.max(0, Number(productForm.stock || 0));
+    const isCombo = Boolean(productForm.is_combo);
+    const packQty = isCombo ? Math.max(2, Number(productForm.pack_qty || 2)) : 1;
+    const packLabel = isCombo
+      ? productForm.pack_label.trim() || `for ${packQty} pcs`
+      : "";
+
     if (!productForm.name.trim() || Number.isNaN(price) || price <= 0) {
       notify("Enter product name and valid price.");
       return;
@@ -162,9 +177,13 @@ function AdminPage({ onGoHome }) {
       name: productForm.name.trim(),
       category: productForm.category,
       price,
+      mrp: mrpVal && mrpVal > price ? mrpVal : null,
       stock,
       image: productForm.image.trim(),
       description: productForm.description.trim(),
+      is_combo: isCombo,
+      pack_qty: packQty,
+      pack_label: packLabel,
     };
 
     try {
@@ -173,7 +192,9 @@ function AdminPage({ onGoHome }) {
       setProducts((prev) => [created, ...prev]);
       setProductForm(EMPTY_PRODUCT);
       if (productImageRef.current) productImageRef.current.value = "";
-      notify(`Added "${created.name}" to PostgreSQL.`);
+      notify(
+        `Added ${created.is_combo ? "Combo Pack" : "Product"} "${created.name}".`
+      );
     } catch (err) {
       notify(err.message || "Error adding product.");
     }
@@ -276,12 +297,17 @@ function AdminPage({ onGoHome }) {
     const q = search.trim().toLowerCase();
     return orders.filter((o, idx) => {
       const st = o.status || "Pending";
-      if (statusFilter !== "ALL" && st.toLowerCase() !== statusFilter.toLowerCase()) {
+      if (
+        statusFilter !== "ALL" &&
+        st.toLowerCase() !== statusFilter.toLowerCase()
+      ) {
         return false;
       }
       if (!q) return true;
       const idStr = String(o.id ?? o.order_id ?? idx).toLowerCase();
-      const nameStr = String(o.customer_name || o.customer?.name || "").toLowerCase();
+      const nameStr = String(
+        o.customer_name || o.customer?.name || ""
+      ).toLowerCase();
       return idStr.includes(q) || nameStr.includes(q);
     });
   }, [orders, statusFilter, search]);
@@ -374,7 +400,11 @@ function AdminPage({ onGoHome }) {
         {toast && (
           <div className="adm-toast" role="status">
             <span>{toast}</span>
-            <button type="button" onClick={() => setToast("")} aria-label="Dismiss">
+            <button
+              type="button"
+              onClick={() => setToast("")}
+              aria-label="Dismiss"
+            >
               ✕
             </button>
           </div>
@@ -405,9 +435,12 @@ function AdminPage({ onGoHome }) {
 
             <div className="adm-two-cards">
               <div className="adm-card">
-                <span className="adm-tag">CATALOGUE</span>
-                <h2>Catalogue Adding Page</h2>
-                <p>Upload T-shirt photos, set price and stock, or manage items.</p>
+                <span className="adm-tag">CATALOGUE &amp; COMBOS</span>
+                <h2>Catalogue &amp; Combo Packs</h2>
+                <p>
+                  Add single T-shirts or multi-piece combo packs (e.g. Pack of 2
+                  or 5) with pricing and stock.
+                </p>
                 <button
                   type="button"
                   className="btn-primary"
@@ -436,7 +469,7 @@ function AdminPage({ onGoHome }) {
         {view === "catalogue" && (
           <div className="adm-two-cards">
             <form className="adm-card adm-stack" onSubmit={handleAddProduct}>
-              <h2>Add Catalogue Product</h2>
+              <h2>Add Product or Combo Pack</h2>
 
               <label className="adm-field">
                 <span>Title</span>
@@ -445,7 +478,7 @@ function AdminPage({ onGoHome }) {
                   onChange={(e) =>
                     setProductForm((p) => ({ ...p, name: e.target.value }))
                   }
-                  placeholder="e.g. Sahyadri Graphic Tee"
+                  placeholder="e.g. Customized Polo T-Shirts Combo"
                   required
                 />
               </label>
@@ -462,11 +495,12 @@ function AdminPage({ onGoHome }) {
                     <option value="MEN">MEN</option>
                     <option value="WOMEN">WOMEN</option>
                     <option value="OVERSIZED">OVERSIZED</option>
+                    <option value="COMBO">COMBO</option>
                   </select>
                 </label>
 
                 <label className="adm-field">
-                  <span>Price (₹)</span>
+                  <span>Pack / Combo Price (₹)</span>
                   <input
                     type="number"
                     min="1"
@@ -474,7 +508,7 @@ function AdminPage({ onGoHome }) {
                     onChange={(e) =>
                       setProductForm((p) => ({ ...p, price: e.target.value }))
                     }
-                    placeholder="599"
+                    placeholder="1522"
                     required
                   />
                 </label>
@@ -482,7 +516,20 @@ function AdminPage({ onGoHome }) {
 
               <div className="adm-grid-2">
                 <label className="adm-field">
-                  <span>Stock</span>
+                  <span>MRP (₹ Optional, for % OFF badge)</span>
+                  <input
+                    type="number"
+                    min="1"
+                    value={productForm.mrp}
+                    onChange={(e) =>
+                      setProductForm((p) => ({ ...p, mrp: e.target.value }))
+                    }
+                    placeholder="1620"
+                  />
+                </label>
+
+                <label className="adm-field">
+                  <span>Stock (Packs / Units)</span>
                   <input
                     type="number"
                     min="0"
@@ -492,7 +539,67 @@ function AdminPage({ onGoHome }) {
                     }
                   />
                 </label>
+              </div>
 
+              <label className="adm-field">
+                <span style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                  <input
+                    type="checkbox"
+                    checked={Boolean(productForm.is_combo)}
+                    onChange={(e) => {
+                      const checked = e.target.checked;
+                      setProductForm((p) => ({
+                        ...p,
+                        is_combo: checked,
+                        category: checked && p.category === "MEN" ? "COMBO" : p.category,
+                        pack_qty: checked ? p.pack_qty || "2" : "1",
+                        pack_label: checked
+                          ? p.pack_label || `for ${Math.max(2, Number(p.pack_qty || 2))} pcs`
+                          : "",
+                      }));
+                    }}
+                  />
+                  <strong>This is a Combo Pack (multi-piece bundle)</strong>
+                </span>
+              </label>
+
+              {productForm.is_combo && (
+                <div className="adm-grid-2">
+                  <label className="adm-field">
+                    <span>Pieces in Combo</span>
+                    <input
+                      type="number"
+                      min="2"
+                      value={productForm.pack_qty}
+                      onChange={(e) => {
+                        const qtyVal = e.target.value;
+                        const numQty = Math.max(2, Number(qtyVal || 2));
+                        setProductForm((p) => ({
+                          ...p,
+                          pack_qty: qtyVal,
+                          pack_label: `for ${numQty} pcs`,
+                        }));
+                      }}
+                    />
+                  </label>
+
+                  <label className="adm-field">
+                    <span>Pack Label (shown next to price)</span>
+                    <input
+                      value={productForm.pack_label}
+                      onChange={(e) =>
+                        setProductForm((p) => ({
+                          ...p,
+                          pack_label: e.target.value,
+                        }))
+                      }
+                      placeholder="for 2 pcs / for 5 pcs"
+                    />
+                  </label>
+                </div>
+              )}
+
+              <div className="adm-grid-2">
                 <label className="adm-field">
                   <span>Photo File</span>
                   <input
@@ -506,22 +613,26 @@ function AdminPage({ onGoHome }) {
                     }
                   />
                 </label>
-              </div>
 
-              <label className="adm-field">
-                <span>Or Image URL</span>
-                <input
-                  value={productForm.image}
-                  onChange={(e) =>
-                    setProductForm((p) => ({ ...p, image: e.target.value }))
-                  }
-                  placeholder="https://... or /images/tee.jpg"
-                />
-              </label>
+                <label className="adm-field">
+                  <span>Or Image URL</span>
+                  <input
+                    value={productForm.image}
+                    onChange={(e) =>
+                      setProductForm((p) => ({ ...p, image: e.target.value }))
+                    }
+                    placeholder="https://... or /images/combo.jpg"
+                  />
+                </label>
+              </div>
 
               {hasImageSrc(productForm.image) && (
                 <div className="adm-preview-strip">
-                  <img src={productForm.image} alt="Preview" className="adm-thumb" />
+                  <img
+                    src={productForm.image}
+                    alt="Preview"
+                    className="adm-thumb"
+                  />
                   <span>Photo selected</span>
                   <button
                     type="button"
@@ -538,7 +649,7 @@ function AdminPage({ onGoHome }) {
               )}
 
               <label className="adm-field">
-                <span>Notes</span>
+                <span>Notes / Specs</span>
                 <textarea
                   rows={2}
                   value={productForm.description}
@@ -548,35 +659,47 @@ function AdminPage({ onGoHome }) {
                       description: e.target.value,
                     }))
                   }
-                  placeholder="240 GSM combed cotton"
+                  placeholder="240 GSM combed cotton · Custom logo print"
                 />
               </label>
 
               <button type="submit" className="btn-primary">
-                + Add Product
+                {productForm.is_combo ? "+ Add Combo Pack" : "+ Add Product"}
               </button>
             </form>
 
             <div className="adm-card adm-stack">
-              <h2>Products ({products.length})</h2>
+              <h2>Catalogue Items ({products.length})</h2>
               {products.length === 0 ? (
                 <p className="adm-muted">No products in database yet.</p>
               ) : (
                 products.map((prod, idx) => {
                   const pid = prod.id ?? prod._id ?? idx;
                   const stock = Number(prod.stock || 0);
+                  const label =
+                    prod.pack_label ||
+                    (prod.is_combo && prod.pack_qty > 1
+                      ? `for ${prod.pack_qty} pcs`
+                      : "");
                   return (
                     <div className="adm-list-row" key={pid}>
                       <div className="adm-item-info">
                         {hasImageSrc(prod.image) ? (
-                          <img src={prod.image} alt={prod.name} className="adm-thumb" />
+                          <img
+                            src={prod.image}
+                            alt={prod.name}
+                            className="adm-thumb"
+                          />
                         ) : (
-                          <div className="adm-thumb is-badge">TEE</div>
+                          <div className="adm-thumb is-badge">
+                            {prod.is_combo ? "COMBO" : "TEE"}
+                          </div>
                         )}
                         <div>
                           <strong>{prod.name}</strong>
                           <small>
-                            {prod.category} · ₹{prod.price} ·{" "}
+                            {prod.category} · ₹{prod.price}{" "}
+                            {label ? `(${label})` : ""} ·{" "}
                             {stock > 0 ? `${stock} in stock` : "Out of stock"}
                           </small>
                         </div>

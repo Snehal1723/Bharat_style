@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 const TEE_COLOR_MAP = {
   Black: {
@@ -78,9 +78,14 @@ function FullTeeMockup({
   preview,
   file,
   isEmpty = false,
+  previewSide = "front",
+  onChangeSide,
 }) {
-  const isBackView = printPlacement.toLowerCase().includes("back");
+  const isBackPlacement = printPlacement.toLowerCase().includes("back");
+  const showPrintOnSide =
+    previewSide === "back" ? isBackPlacement : !isBackPlacement;
   const placementClass = getPlacementClass(printPlacement);
+
   const teeStyle = {
     "--tee-bg": palette.bg,
     "--tee-shade": palette.shade,
@@ -90,10 +95,28 @@ function FullTeeMockup({
 
   return (
     <div className="bs-tee-wrapper" style={teeStyle}>
-      <div className="bs-tee-top-meta">
-        <span className="bs-tee-pill">
-          {teeColor} · Size {teeSize} · {isBackView ? "BACK" : "FRONT"}
+      <div className="bs-preview-head">
+        <span>
+          {teeColor} · Size {teeSize} · {previewSide.toUpperCase()}
         </span>
+        {onChangeSide && (
+          <div className="bs-view-switch" role="group" aria-label="Tee view side">
+            <button
+              type="button"
+              className={previewSide === "front" ? "active" : ""}
+              onClick={() => onChangeSide("front")}
+            >
+              Front
+            </button>
+            <button
+              type="button"
+              className={previewSide === "back" ? "active" : ""}
+              onClick={() => onChangeSide("back")}
+            >
+              Back
+            </button>
+          </div>
+        )}
       </div>
 
       <div className="bs-tee-silhouette">
@@ -101,28 +124,49 @@ function FullTeeMockup({
 
         <div className="bs-tee-torso">
           <div
-            className={`bs-tee-collar ${isBackView ? "bs-tee-collar-back" : ""}`}
+            className={`bs-tee-collar ${
+              previewSide === "back" ? "bs-tee-collar-back" : ""
+            }`}
           />
 
-          <div className={`bs-tee-print-box ${placementClass}`}>
-            {isEmpty ? (
-              <div className="bs-tee-placeholder">
-                <span>{printPlacement}</span>
-                <small>Upload artwork to preview</small>
-              </div>
-            ) : preview ? (
-              <img
-                src={preview}
-                alt={`${teeName} with ${file?.name || "print"}`}
-                className="bs-tee-graphic"
-              />
-            ) : (
-              <div className="bs-tee-pdf" style={{ color: palette.text }}>
-                <span>📄 PDF</span>
-                <small>{file?.name}</small>
-              </div>
-            )}
-          </div>
+          {showPrintOnSide ? (
+            <div className={`bs-tee-print-box ${placementClass}`}>
+              {isEmpty ? (
+                <div className="bs-tee-placeholder">
+                  <span>{printPlacement}</span>
+                  <small>Upload artwork to preview</small>
+                </div>
+              ) : preview ? (
+                <img
+                  src={preview}
+                  alt={`${teeName} with ${file?.name || "print"}`}
+                  className="bs-tee-graphic"
+                />
+              ) : (
+                <div className="bs-tee-pdf" style={{ color: palette.text }}>
+                  <span>📄 PDF</span>
+                  <small>{file?.name}</small>
+                </div>
+              )}
+            </div>
+          ) : (
+            <div className="bs-tee-other-side-note">
+              <span>
+                Print is set to <strong>{printPlacement}</strong>.
+              </span>
+              {onChangeSide && (
+                <button
+                  type="button"
+                  className="bs-switch-side-btn"
+                  onClick={() =>
+                    onChangeSide(isBackPlacement ? "back" : "front")
+                  }
+                >
+                  Show {isBackPlacement ? "Back" : "Front"}
+                </button>
+              )}
+            </div>
+          )}
         </div>
 
         <div className="bs-tee-sleeve bs-tee-sleeve-right" />
@@ -146,7 +190,14 @@ function Customize({
 }) {
   const [error, setError] = useState("");
   const [viewMode, setViewMode] = useState("mockup");
+  const [previewSide, setPreviewSide] = useState("front");
   const inputRef = useRef(null);
+
+  useEffect(() => {
+    setPreviewSide(
+      printPlacement.toLowerCase().includes("back") ? "back" : "front"
+    );
+  }, [printPlacement]);
 
   const palette = TEE_COLOR_MAP[teeColor] || {
     bg: "#14213d",
@@ -253,7 +304,11 @@ function Customize({
           <div className="bs-preview-head">
             <h3>T-Shirt &amp; Design Preview</h3>
             {file && (
-              <div className="bs-view-switch" role="group" aria-label="Preview view">
+              <div
+                className="bs-view-switch"
+                role="group"
+                aria-label="Preview view"
+              >
                 <button
                   type="button"
                   className={viewMode === "mockup" ? "active" : ""}
@@ -283,6 +338,8 @@ function Customize({
                   teeName={teeName}
                   preview={preview}
                   file={file}
+                  previewSide={previewSide}
+                  onChangeSide={setPreviewSide}
                 />
               ) : preview ? (
                 <img src={preview} alt="Uploaded design" />
@@ -313,6 +370,8 @@ function Customize({
                 teeSize={teeSize}
                 printPlacement={printPlacement}
                 teeName={teeName}
+                previewSide={previewSide}
+                onChangeSide={setPreviewSide}
                 isEmpty
               />
             </div>

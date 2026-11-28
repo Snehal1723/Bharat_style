@@ -252,3 +252,31 @@ def verify_razorpay_payment(
         "verified": True,
         "order": serialize_order(row),
     }
+
+@router.post(
+    "/admin/products",
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_admin)],
+)
+def admin_create_product(payload: ProductCreate, db: Session = Depends(get_db)):
+    computed_label = payload.pack_label.strip()
+    if not computed_label and payload.is_combo and payload.pack_qty > 1:
+        computed_label = f"for {payload.pack_qty} pcs"
+
+    row = ProductModel(
+        id=payload.id or f"prod-{uuid4().hex[:8]}",
+        name=payload.name,
+        category=payload.category,
+        price=payload.price,
+        mrp=payload.mrp,
+        stock=payload.stock,
+        image=payload.image,
+        description=payload.description,
+        is_combo=1 if payload.is_combo else 0,
+        pack_qty=payload.pack_qty if payload.is_combo else 1,
+        pack_label=computed_label,
+    )
+    db.add(row)
+    db.commit()
+    db.refresh(row)
+    return {"product": serialize_product(row)}

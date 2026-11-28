@@ -3,20 +3,118 @@ import Hero from "../components/Hero";
 import Categories from "../components/Categories";
 import Products from "../components/Products";
 
+const FALLBACK_SINGLE_PRODUCTS = [
+  {
+    id: "single-1",
+    name: "Classic White Custom Tee",
+    price: 499,
+    category: "MEN",
+    stock: 20,
+    image:
+      "https://images.unsplash.com/photo-1521572163474-6864f9cf17ab?w=700",
+    description: "Minimal Collection · Single Tee",
+    is_combo: false,
+    pack_qty: 1,
+    pack_label: "",
+  },
+  {
+    id: "single-2",
+    name: "Oversized Streetwear Tee",
+    price: 699,
+    category: "OVERSIZED",
+    stock: 20,
+    image:
+      "https://images.unsplash.com/photo-1529139574466-a303027c1d8b?w=700",
+    description: "Streetwear · Single Tee",
+    is_combo: false,
+    pack_qty: 1,
+    pack_label: "",
+  },
+  {
+    id: "single-3",
+    name: "Creative Graphic Tee",
+    price: 599,
+    category: "WOMEN",
+    stock: 20,
+    image:
+      "https://images.unsplash.com/photo-1503342217505-b0a15ec3261c?w=700",
+    description: "Graphic Collection · Single Tee",
+    is_combo: false,
+    pack_qty: 1,
+    pack_label: "",
+  },
+];
+
+const FALLBACK_COMBO_PRODUCTS = [
+  {
+    id: "combo-2",
+    name: "Customized Polo T-Shirts Combo",
+    price: 1522,
+    mrp: 1620,
+    category: "COMBO",
+    stock: 15,
+    image:
+      "https://images.unsplash.com/photo-1618354691373-d851c5c3a990?w=700",
+    description: "Team / Bulk Pack · Company Logo Print",
+    is_combo: true,
+    pack_qty: 2,
+    pack_label: "for 2 pcs",
+  },
+  {
+    id: "combo-5",
+    name: "Bulk Studio Tees Pack",
+    price: 2249,
+    mrp: 2650,
+    category: "COMBO",
+    stock: 12,
+    image:
+      "https://images.unsplash.com/photo-1576566588028-4147f3842f27?w=700",
+    description: "Bulk / Event Pack · 240 GSM Cotton",
+    is_combo: true,
+    pack_qty: 5,
+    pack_label: "for 5 pcs",
+  },
+];
+
+function isComboItem(item) {
+  return (
+    Boolean(item?.is_combo) ||
+    String(item?.category || "").toUpperCase() === "COMBO"
+  );
+}
+
+function getDiscountPct(price, mrp) {
+  const p = Number(price);
+  const m = Number(mrp);
+  if (!m || m <= p || p <= 0) return 0;
+  return Math.round(((m - p) / m) * 100);
+}
+
+function scrollToId(id) {
+  document.getElementById(id)?.scrollIntoView({ behavior: "smooth" });
+}
+
 function Home({
   products = [],
   onNavigate,
   onOpenCollection,
   onAddProduct,
   onStartCustomize,
+  onSelectCombo,
   searchQuery = "",
 }) {
   const [selectedCategory, setSelectedCategory] = useState("ALL");
 
-  const filterLabel = useMemo(() => {
-    if (selectedCategory === "ALL") return "All Featured Designs";
-    return `${selectedCategory} Collection`;
-  }, [selectedCategory]);
+  const { singleProducts, comboProducts } = useMemo(() => {
+    const list = Array.isArray(products) ? products : [];
+    const singles = list.filter((item) => !isComboItem(item));
+    const combos = list.filter((item) => isComboItem(item));
+
+    return {
+      singleProducts: singles.length > 0 ? singles : FALLBACK_SINGLE_PRODUCTS,
+      comboProducts: combos.length > 0 ? combos : FALLBACK_COMBO_PRODUCTS,
+    };
+  }, [products]);
 
   const handleCategorySelect = (cat) => {
     const upper = (cat || "ALL").toUpperCase();
@@ -36,61 +134,83 @@ function Home({
     }
   };
 
+  const handleBulkSelect = (combo) => {
+    if (onSelectCombo) {
+      onSelectCombo(combo);
+      return;
+    }
+    if (onStartCustomize) {
+      onStartCustomize({
+        ...combo,
+        defaultQty: Math.max(2, Number(combo.pack_qty || 5)),
+        isBulk: true,
+      });
+      return;
+    }
+    onNavigate?.("customize");
+  };
+
   return (
     <div className="home-dual-page home-look-v2">
-      <div className="hero-frame-wrap">
-        <Hero
-          onShopClick={() =>
-            document
-              .getElementById("ready-catalogue-section")
-              ?.scrollIntoView({ behavior: "smooth" })
-          }
-          onCustomizeClick={() =>
-            document
-              .getElementById("custom-tee-section")
-              ?.scrollIntoView({ behavior: "smooth" })
-          }
-        />
+      <Hero
+        onShopClick={() => scrollToId("single-order-section")}
+        onCustomizeClick={() => scrollToId("custom-order-section")}
+      />
 
-        <div className="hero-perks-strip">
-          <span>✦ 240+ GSM Combed Cotton</span>
-          <span>✦ PNG / JPG / WEBP / PDF Print</span>
-          <span>✦ Fast Pan-India Delivery</span>
-        </div>
-      </div>
-
-      <div className="mode-jump-bar" aria-label="Choose Shopping Mode">
-        <a href="#ready-catalogue-section" className="mode-pill">
+      {/* Quick Jump Cards for the 3 Flows */}
+      <div className="mode-jump-bar" aria-label="Order Sections">
+        <button
+          type="button"
+          className="mode-pill"
+          onClick={() => scrollToId("single-order-section")}
+        >
           <span>01</span>
           <div>
-            <strong>READY CATALOGUE</strong>
-            <small>Pick from pre-made designs</small>
+            <strong>SINGLE ORDER</strong>
+            <small>1 T-shirt ready or single piece order</small>
           </div>
-        </a>
+        </button>
 
-        <a href="#custom-tee-section" className="mode-pill mode-pill-custom">
+        <button
+          type="button"
+          className="mode-pill"
+          onClick={() => scrollToId("bulk-combo-section")}
+        >
           <span>02</span>
           <div>
-            <strong>CUSTOM T-SHIRT</strong>
-            <small>Upload your own print &amp; customize</small>
+            <strong>BULK &amp; COMBO ORDER</strong>
+            <small>Combo packs (2 / 5+ pcs) &amp; bulk printing</small>
           </div>
-        </a>
+        </button>
+
+        <button
+          type="button"
+          className="mode-pill mode-pill-custom"
+          onClick={() => scrollToId("custom-order-section")}
+        >
+          <span>03</span>
+          <div>
+            <strong>SWATACHE CUSTOMISED TEE</strong>
+            <small>Upload your own design &amp; customize</small>
+          </div>
+        </button>
       </div>
 
+      {/* 1. SINGLE ORDER */}
       <section
-        id="ready-catalogue-section"
+        id="single-order-section"
         className="home-mode-block catalogue-mode-block"
       >
         <div className="mode-banner-header">
           <div>
-            <p className="eyebrow">SECTION 01 · READY TO WEAR</p>
-            <h2>READY CATALOGUE</h2>
+            <p className="eyebrow">01 · SINGLE ORDER</p>
+            <h2>SINGLE T-SHIRTS</h2>
             <p>
-              Browse our existing T-shirt designs — add directly to cart or
-              send any design to the customizer.
+              Order a single T-shirt directly or customize one piece with your
+              print.
             </p>
           </div>
-          <span className="mode-badge">PRE-MADE DESIGNS</span>
+          <span className="mode-badge">SINGLE PIECE</span>
         </div>
 
         <Categories
@@ -98,34 +218,8 @@ function Home({
           onSelectCategory={handleCategorySelect}
         />
 
-        <div
-          className="fabric-swatch-strip"
-          aria-label="Signature Shades & Fabric"
-        >
-          <div className="swatch-dots">
-            <span className="dot-teal" title="Midnight Teal" />
-            <span className="dot-coral" title="Terracotta Coral" />
-            <span className="dot-gold" title="Golden Saffron" />
-            <span className="dot-charcoal" title="Charcoal Black" />
-            <span className="dot-ivory" title="Raw Ivory" />
-          </div>
-          <p>
-            <strong>Active Filter:</strong> {filterLabel}
-            {searchQuery.trim() ? ` · Search: "${searchQuery.trim()}"` : ""}
-          </p>
-          {selectedCategory !== "ALL" && (
-            <button
-              type="button"
-              className="reset-filter-btn"
-              onClick={() => setSelectedCategory("ALL")}
-            >
-              Show All
-            </button>
-          )}
-        </div>
-
         <Products
-          products={products}
+          products={singleProducts}
           selectedCategory={selectedCategory}
           searchQuery={searchQuery}
           onCustomizeClick={onStartCustomize}
@@ -134,39 +228,132 @@ function Home({
         />
       </section>
 
+      {/* 2. BULK & COMBO ORDER */}
       <section
-        id="custom-tee-section"
+        id="bulk-combo-section"
+        className="home-mode-block catalogue-mode-block"
+      >
+        <div className="mode-banner-header">
+          <div>
+            <p className="eyebrow">02 · BULK &amp; COMBO ORDER</p>
+            <h2>COMBO &amp; BULK PACKS</h2>
+            <p>
+              Select a combo pack for color, sizes, quantity slabs, and bulk
+              printing.
+            </p>
+          </div>
+          <span className="mode-badge">COMBO / BULK</span>
+        </div>
+
+        <div className="pinterest-grid">
+          {comboProducts.map((combo, idx) => {
+            const outOfStock =
+              typeof combo.stock === "number" && combo.stock <= 0;
+            const discountPct = getDiscountPct(combo.price, combo.mrp);
+            const packLabel =
+              combo.pack_label ||
+              (combo.pack_qty > 1 ? `for ${combo.pack_qty} pcs` : "Combo Pack");
+            const heights = ["tall", "short", "medium"];
+
+            return (
+              <article
+                className="pinterest-card"
+                key={combo.id || idx}
+                style={{ cursor: "pointer" }}
+                onClick={() => onSelectCombo?.(combo)}
+              >
+                <div
+                  className={`product-image ${
+                    combo.height || heights[idx % heights.length]
+                  }`}
+                >
+                  <img
+                    src={
+                      combo.image ||
+                      "https://images.unsplash.com/photo-1618354691373-d851c5c3a990?w=700"
+                    }
+                    alt={combo.name}
+                  />
+
+                  {discountPct > 0 && (
+                    <span className="combo-off-badge">{discountPct}% OFF</span>
+                  )}
+
+                  <button
+                    type="button"
+                    className="customize-product"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleBulkSelect(combo);
+                    }}
+                  >
+                    BULK CUSTOMIZE →
+                  </button>
+                </div>
+
+                <div className="product-info">
+                  <div>
+                    <span>COMBO PACK</span>
+                    <h3>{combo.name}</h3>
+                  </div>
+
+                  <div className="product-price-actions">
+                    <div>
+                      <strong>₹{combo.price}</strong>
+                      <small className="pack-label"> {packLabel}</small>
+                    </div>
+                    {onAddProduct && (
+                      <button
+                        type="button"
+                        className="add-cart"
+                        aria-label={`Add ${combo.name} to cart`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onAddProduct({
+                            ...combo,
+                            qty: 1,
+                            isBulk: true,
+                          });
+                        }}
+                        disabled={outOfStock}
+                      >
+                        {outOfStock ? "×" : "+"}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* 3. SWATACHE CUSTOMISED T-SHIRT */}
+      <section
+        id="custom-order-section"
         className="home-mode-block custom-mode-block"
       >
         <div className="custom-showcase-card">
           <div className="custom-showcase-copy">
-            <p className="eyebrow">SECTION 02 · MADE FOR CLIENT / USER</p>
-            <h2>CUSTOM T-SHIRT STUDIO</h2>
+            <p className="eyebrow">03 · SWATACHE CUSTOMISED T-SHIRT</p>
+            <h2>CREATE YOUR OWN CUSTOMISED TEE</h2>
             <p>
-              Have your own brand logo, artwork, or client requirement? Choose
-              T-shirt model, size, color, and print placement, upload your
-              design file (PNG, JPG, WEBP, PDF up to 5 MB), add to cart, and
-              pay securely.
+              Upload your own design or logo, choose size, color, and print
+              placement, preview on the T-shirt, and add straight to cart.
             </p>
-
-            <ul className="custom-feature-list">
-              <li>Select fit, color &amp; print placement</li>
-              <li>Upload custom print file with instant preview</li>
-              <li>Add directly to cart &amp; complete Razorpay checkout</li>
-            </ul>
 
             <div className="hero-buttons">
               <button
                 type="button"
                 className="btn-primary custom-go-btn"
-                onClick={() => onNavigate("customize")}
+                onClick={() => onNavigate?.("customize")}
               >
-                CUSTOMIZE YOUR T-SHIRT →
+                OPEN CUSTOM STUDIO →
               </button>
               <button
                 type="button"
                 className="btn-outline custom-cart-btn"
-                onClick={() => onNavigate("cart")}
+                onClick={() => onNavigate?.("cart")}
               >
                 GO TO CART
               </button>
@@ -175,19 +362,19 @@ function Home({
 
           <div className="custom-showcase-visual">
             <div className="custom-step-card">
-              <span>STEP 1</span>
-              <strong>Select Tee &amp; Fit</strong>
-              <p>Classic or oversized fit with size &amp; color options.</p>
+              <span>01 · FIT &amp; COLOR</span>
+              <strong>Choose Tee &amp; Placement</strong>
+              <p>Pick size, shade, and front/back print area.</p>
             </div>
             <div className="custom-step-card">
-              <span>STEP 2</span>
-              <strong>Upload Print File</strong>
-              <p>PNG, JPG, WEBP, or PDF artwork up to 5 MB.</p>
+              <span>02 · ARTWORK</span>
+              <strong>Upload Your Design</strong>
+              <p>Attach PNG, JPG, WEBP, or PDF up to 5 MB.</p>
             </div>
             <div className="custom-step-card">
-              <span>STEP 3</span>
-              <strong>Cart &amp; Payment</strong>
-              <p>Review in cart and pay via Razorpay checkout.</p>
+              <span>03 · CHECKOUT</span>
+              <strong>Add to Cart &amp; Pay</strong>
+              <p>Review your custom tee and place your order.</p>
             </div>
           </div>
         </div>

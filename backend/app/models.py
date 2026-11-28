@@ -26,9 +26,13 @@ class ProductModel(Base):
     name = Column(String, nullable=False)
     category = Column(String, nullable=False, default="MEN")
     price = Column(Float, nullable=False)
+    mrp = Column(Float, nullable=True)
     stock = Column(Integer, nullable=False, default=20)
     image = Column(String, nullable=False, default="")
     description = Column(String, nullable=False, default="")
+    is_combo = Column(Integer, nullable=False, default=0)
+    pack_qty = Column(Integer, nullable=False, default=1)
+    pack_label = Column(String, nullable=False, default="")
     created_at = Column(DateTime, default=datetime.utcnow)
 
 
@@ -55,9 +59,13 @@ class ProductCreate(BaseModel):
     name: str = Field(..., min_length=1)
     category: str = "MEN"
     price: float = Field(..., gt=0)
+    mrp: Optional[float] = Field(default=None, gt=0)
     stock: int = Field(default=20, ge=0)
     image: str = ""
     description: str = ""
+    is_combo: bool = False
+    pack_qty: int = Field(default=1, ge=1)
+    pack_label: str = ""
 
 
 class OrderItemIn(BaseModel):
@@ -112,9 +120,13 @@ def serialize_product(row: ProductModel) -> Dict[str, Any]:
         "name": row.name,
         "category": row.category,
         "price": row.price,
+        "mrp": row.mrp,
         "stock": row.stock,
         "image": row.image,
         "description": row.description,
+        "is_combo": bool(row.is_combo),
+        "pack_qty": row.pack_qty or 1,
+        "pack_label": row.pack_label or "",
     }
 
 

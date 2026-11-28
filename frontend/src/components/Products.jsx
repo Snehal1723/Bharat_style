@@ -10,30 +10,34 @@ const FALLBACK_PRODUCTS = [
     image:
       "https://images.unsplash.com/photo-1521572163474-6864f9cf17ab?w=700",
     description: "Minimal Collection",
+    is_combo: false,
+    pack_qty: 1,
+    pack_label: "",
   },
   {
-    id: "fallback-2",
-    name: "Oversized Streetwear Tee",
-    price: 699,
-    category: "OVERSIZED",
-    stock: 20,
+    id: "fallback-combo-1",
+    name: "Customized Polo T-Shirts Combo",
+    price: 1522,
+    mrp: 1620,
+    category: "COMBO",
+    stock: 15,
     image:
-      "https://images.unsplash.com/photo-1529139574466-a303027c1d8b?w=700",
-    description: "Streetwear",
-  },
-  {
-    id: "fallback-3",
-    name: "Creative Graphic Tee",
-    price: 599,
-    category: "WOMEN",
-    stock: 20,
-    image:
-      "https://images.unsplash.com/photo-1503342217505-b0a15ec3261c?w=700",
-    description: "Graphic Collection",
+      "https://images.unsplash.com/photo-1618354691373-d851c5c3a990?w=700",
+    description: "Company Logo Print Combo",
+    is_combo: true,
+    pack_qty: 2,
+    pack_label: "for 2 pcs",
   },
 ];
 
 const CARD_HEIGHTS = ["tall", "short", "medium"];
+
+function getDiscountPct(price, mrp) {
+  const p = Number(price);
+  const m = Number(mrp);
+  if (!m || m <= p || p <= 0) return 0;
+  return Math.round(((m - p) / m) * 100);
+}
 
 function Products({
   products = [],
@@ -54,8 +58,10 @@ function Products({
       .filter((item) => {
         const itemCat = String(item.category || "").toUpperCase();
         const itemDesc = String(item.description || "").toUpperCase();
+        const isCombo = Boolean(item.is_combo) || itemCat === "COMBO";
         const matchesCat =
           cat === "ALL" ||
+          (cat === "COMBO" && isCombo) ||
           itemCat === cat ||
           itemCat.includes(cat) ||
           itemDesc.includes(cat);
@@ -90,8 +96,8 @@ function Products({
       <div className="products-heading">
         <div>
           <p className="eyebrow">FIND YOUR STYLE</p>
-          <h2>DISCOVER OUR DESIGNS</h2>
-          <p>Explore designs or create something that is uniquely yours.</p>
+          <h2>DISCOVER OUR DESIGNS &amp; COMBOS</h2>
+          <p>Explore single tees, combo packs, or create something uniquely yours.</p>
         </div>
 
         <button
@@ -117,10 +123,21 @@ function Products({
           {filteredProducts.map((product) => {
             const outOfStock =
               typeof product.stock === "number" && product.stock <= 0;
+            const discountPct = getDiscountPct(product.price, product.mrp);
+            const packText =
+              product.pack_label ||
+              (product.is_combo && product.pack_qty > 1
+                ? `for ${product.pack_qty} pcs`
+                : "");
+
             return (
               <article className="pinterest-card" key={product.id}>
                 <div className={`product-image ${product.height}`}>
                   <img src={product.image} alt={product.name} />
+
+                  {discountPct > 0 && (
+                    <span className="combo-off-badge">{discountPct}% OFF</span>
+                  )}
 
                   <button
                     className="save-product"
@@ -144,12 +161,17 @@ function Products({
 
                 <div className="product-info">
                   <div>
-                    <span>{product.category}</span>
+                    <span>
+                      {product.is_combo ? "COMBO PACK" : product.category}
+                    </span>
                     <h3>{product.name}</h3>
                   </div>
 
                   <div className="product-price-actions">
-                    <strong>₹{product.price}</strong>
+                    <div>
+                      <strong>₹{product.price}</strong>
+                      {packText && <small className="pack-label"> {packText}</small>}
+                    </div>
                     {onQuickAdd && (
                       <button
                         type="button"

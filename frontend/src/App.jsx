@@ -4,6 +4,7 @@ import Footer from "./components/Footer";
 import Home from "./pages/Home";
 import CollectionPage from "./pages/CollectionPage";
 import CustomizePage from "./pages/CustomizePage";
+import ComboDetailPage from "./pages/ComboDetailPage";
 import CartPage from "./pages/CartPage";
 import Checkout from "./pages/Checkout";
 import AdminPage from "./pages/AdminPage";
@@ -15,19 +16,22 @@ const STORAGE_CART_KEY = "bharat_style_cart_v1";
 
 function getCleanTarget() {
   const rawHash = window.location.hash.replace(/^#\/?/, "").toLowerCase();
-  const rawPath = window.location.pathname.replace(/^\/+|\/+$/g, "").toLowerCase();
+  const rawPath = window.location.pathname
+    .replace(/^\/+|\/+$/g, "")
+    .toLowerCase();
   return rawHash || rawPath;
 }
 
 function resolvePageFromLocation() {
   const target = getCleanTarget();
   if (target === "customize") return "customize";
+  if (target === "combo") return "combo";
   if (target === "cart") return "cart";
   if (target === "checkout") return "checkout";
   if (target === "admin") return "admin";
   if (
     target.startsWith("collection") ||
-    ["men", "women", "oversized"].includes(target)
+    ["men", "women", "oversized", "combo"].includes(target)
   ) {
     return "collection";
   }
@@ -41,6 +45,7 @@ function resolveCollectionFromLocation() {
   if (target === "collection/oversized" || target === "oversized") {
     return "OVERSIZED";
   }
+  if (target === "collection/combo" || target === "combo") return "COMBO";
   return "ALL";
 }
 
@@ -51,6 +56,7 @@ export default function App() {
   );
   const [catalogProducts, setCatalogProducts] = useState([]);
   const [searchQuery, setSearchQuery] = useState("");
+  const [selectedCombo, setSelectedCombo] = useState(null);
 
   const [cart, setCart] = useState(() => {
     try {
@@ -132,6 +138,7 @@ export default function App() {
     const pathMap = {
       home: "/",
       customize: "/customize",
+      combo: "/combo",
       cart: "/cart",
       checkout: "/checkout",
       admin: "/admin",
@@ -220,14 +227,22 @@ export default function App() {
             searchQuery={searchQuery}
             onNavigate={navigateTo}
             onOpenCollection={openCollection}
+            onSelectCombo={(combo) => {
+              setSelectedCombo(combo);
+              navigateTo("combo");
+            }}
             onAddProduct={(product) => {
               addToCart({
                 cartKey: `catalog-${product.id}`,
-                name: `${product.name} (L)`,
+                name: product.is_combo
+                  ? `${product.name} (${
+                      product.pack_label || `for ${product.pack_qty || 2} pcs`
+                    })`
+                  : `${product.name} (L)`,
                 price: product.price,
                 isCustom: false,
                 image: product.image,
-                qty: 1,
+                qty: product.qty || 1,
               });
               navigateTo("cart");
             }}
@@ -239,6 +254,29 @@ export default function App() {
               }));
               navigateTo("customize");
             }}
+          />
+        )}
+
+        {page === "combo" && (
+          <ComboDetailPage
+            combo={selectedCombo}
+            onAddToCart={(item) => {
+              addToCart(item);
+              navigateTo("cart");
+            }}
+            onCustomizeWithCombo={(comboItem) => {
+              setCustomDraft((prev) => ({
+                ...prev,
+                teeName: comboItem.name,
+                basePrice: Math.round(
+                  Number(comboItem.price || 499) /
+                    Math.max(1, Number(comboItem.pack_qty || 1))
+                ),
+                color: comboItem.color || prev.color,
+              }));
+              navigateTo("customize");
+            }}
+            onBackHome={() => navigateTo("home")}
           />
         )}
 
