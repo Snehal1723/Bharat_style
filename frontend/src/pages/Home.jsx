@@ -4,6 +4,7 @@ import Categories from "../components/Categories";
 import Products from "../components/Products";
 
 function Home({
+  products = [],
   onNavigate,
   onOpenCollection,
   onAddProduct,
@@ -58,7 +59,6 @@ function Home({
         </div>
       </div>
 
-      {/* Quick jump bar for Ready Catalogue vs Custom T-Shirt */}
       <div className="mode-jump-bar" aria-label="Choose Shopping Mode">
         <a href="#ready-catalogue-section" className="mode-pill">
           <span>01</span>
@@ -77,7 +77,6 @@ function Home({
         </a>
       </div>
 
-      {/* SECTION 1: READY CATALOGUE */}
       <section
         id="ready-catalogue-section"
         className="home-mode-block catalogue-mode-block"
@@ -99,7 +98,6 @@ function Home({
           onSelectCategory={handleCategorySelect}
         />
 
-        {/* Subtle Fabric & Shade Strip */}
         <div
           className="fabric-swatch-strip"
           aria-label="Signature Shades & Fabric"
@@ -127,6 +125,7 @@ function Home({
         </div>
 
         <Products
+          products={products}
           selectedCategory={selectedCategory}
           searchQuery={searchQuery}
           onCustomizeClick={onStartCustomize}
@@ -135,7 +134,6 @@ function Home({
         />
       </section>
 
-      {/* SECTION 2: CUSTOM T-SHIRT (CLIENT / USER DESIGN) */}
       <section
         id="custom-tee-section"
         className="home-mode-block custom-mode-block"

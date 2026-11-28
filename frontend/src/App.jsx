@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Navbar from "./components/Navbar";
 import Footer from "./components/Footer";
 import Home from "./pages/Home";
@@ -6,6 +6,8 @@ import CollectionPage from "./pages/CollectionPage";
 import CustomizePage from "./pages/CustomizePage";
 import CartPage from "./pages/CartPage";
 import Checkout from "./pages/Checkout";
+import AdminPage from "./pages/AdminPage";
+import { fetchPublicProducts } from "./api/client";
 import "./index.css";
 import "./App.css";
 
@@ -22,6 +24,7 @@ function resolvePageFromLocation() {
   if (target === "customize") return "customize";
   if (target === "cart") return "cart";
   if (target === "checkout") return "checkout";
+  if (target === "admin") return "admin";
   if (
     target.startsWith("collection") ||
     ["men", "women", "oversized"].includes(target)
@@ -46,6 +49,8 @@ export default function App() {
   const [collectionCategory, setCollectionCategory] = useState(
     resolveCollectionFromLocation
   );
+  const [catalogProducts, setCatalogProducts] = useState([]);
+  const [searchQuery, setSearchQuery] = useState("");
 
   const [cart, setCart] = useState(() => {
     try {
@@ -65,6 +70,32 @@ export default function App() {
     file: null,
     preview: "",
   });
+
+  const loadCatalog = useCallback(async () => {
+    try {
+      const data = await fetchPublicProducts();
+      const list = Array.isArray(data) ? data : data.products || [];
+      setCatalogProducts(list);
+    } catch {
+      // Keep existing/fallback products if backend is unreachable
+    }
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    fetchPublicProducts()
+      .then((data) => {
+        if (!active) return;
+        const list = Array.isArray(data) ? data : data.products || [];
+        setCatalogProducts(list);
+      })
+      .catch(() => {
+        // Keep existing/fallback products if backend is unreachable
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     try {
@@ -103,6 +134,7 @@ export default function App() {
       customize: "/customize",
       cart: "/cart",
       checkout: "/checkout",
+      admin: "/admin",
       collection:
         collectionCategory === "ALL"
           ? "/collection"
@@ -113,6 +145,9 @@ export default function App() {
 
     pushRoute(nextPath, fallbackHash);
     setPage(nextPage);
+    if (nextPage === "home" || nextPage === "collection") {
+      loadCatalog();
+    }
     window.scrollTo({ top: 0, behavior: "instant" });
   };
 
@@ -126,6 +161,7 @@ export default function App() {
     setCollectionCategory(upper);
     pushRoute(nextPath, fallbackHash);
     setPage("collection");
+    loadCatalog();
     window.scrollTo({ top: 0, behavior: "instant" });
   };
 
@@ -172,12 +208,16 @@ export default function App() {
       <Navbar
         activePage={page}
         cartCount={cartCount}
+        searchQuery={searchQuery}
+        onSearchChange={setSearchQuery}
         onNavigate={navigateTo}
       />
 
       <main className="standalone-page-view" key={`${page}-${collectionCategory}`}>
         {page === "home" && (
           <Home
+            products={catalogProducts}
+            searchQuery={searchQuery}
             onNavigate={navigateTo}
             onOpenCollection={openCollection}
             onAddProduct={(product) => {
@@ -204,6 +244,7 @@ export default function App() {
 
         {page === "collection" && (
           <CollectionPage
+            products={catalogProducts}
             category={collectionCategory}
             onSelectCategory={openCollection}
             onAddToCart={(tee) => {
@@ -280,6 +321,15 @@ export default function App() {
             totalAmount={cartTotal}
             onBackToCart={() => navigateTo("cart")}
             onPaymentSuccess={clearCart}
+          />
+        )}
+
+        {page === "admin" && (
+          <AdminPage
+            onGoHome={() => {
+              loadCatalog();
+              navigateTo("home");
+            }}
           />
         )}
       </main>

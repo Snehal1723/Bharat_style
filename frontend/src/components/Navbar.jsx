@@ -1,8 +1,24 @@
 import { useState } from "react";
 
-function Navbar({ activePage = "home", cartCount = 0, onNavigate }) {
+function Navbar({
+  activePage = "home",
+  cartCount = 0,
+  searchQuery = "",
+  onSearchChange,
+  onNavigate,
+}) {
   const [menuOpen, setMenuOpen] = useState(false);
-  const [search, setSearch] = useState("");
+  const [localSearch, setLocalSearch] = useState("");
+
+  const currentSearch = onSearchChange ? searchQuery : localSearch;
+
+  const updateSearch = (val) => {
+    if (onSearchChange) {
+      onSearchChange(val);
+    } else {
+      setLocalSearch(val);
+    }
+  };
 
   const go = (page, e) => {
     e?.preventDefault();
@@ -31,8 +47,8 @@ function Navbar({ activePage = "home", cartCount = 0, onNavigate }) {
           <input
             type="text"
             placeholder="Search T-shirts and designs..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            value={currentSearch}
+            onChange={(e) => updateSearch(e.target.value)}
           />
           <button type="submit">SEARCH</button>
         </form>

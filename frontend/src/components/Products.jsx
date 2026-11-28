@@ -1,94 +1,81 @@
 import { useMemo } from "react";
 
-const products = [
+const FALLBACK_PRODUCTS = [
   {
-    id: 1,
+    id: "fallback-1",
     name: "Classic White Custom Tee",
     price: 499,
-    category: "Minimal Collection",
-    fitGroup: "MEN",
+    category: "MEN",
+    stock: 20,
     image:
       "https://images.unsplash.com/photo-1521572163474-6864f9cf17ab?w=700",
-    height: "tall",
+    description: "Minimal Collection",
   },
   {
-    id: 2,
+    id: "fallback-2",
     name: "Oversized Streetwear Tee",
     price: 699,
-    category: "Streetwear",
-    fitGroup: "OVERSIZED",
+    category: "OVERSIZED",
+    stock: 20,
     image:
       "https://images.unsplash.com/photo-1529139574466-a303027c1d8b?w=700",
-    height: "short",
+    description: "Streetwear",
   },
   {
-    id: 3,
+    id: "fallback-3",
     name: "Creative Graphic Tee",
     price: 599,
-    category: "Graphic Collection",
-    fitGroup: "WOMEN",
+    category: "WOMEN",
+    stock: 20,
     image:
       "https://images.unsplash.com/photo-1503342217505-b0a15ec3261c?w=700",
-    height: "medium",
-  },
-  {
-    id: 4,
-    name: "Everyday Black Tee",
-    price: 549,
-    category: "Essential Collection",
-    fitGroup: "MEN",
-    image:
-      "https://images.unsplash.com/photo-1523381210434-271e8be1f52b?w=700",
-    height: "tall",
-  },
-  {
-    id: 5,
-    name: "Urban Fashion Tee",
-    price: 649,
-    category: "Trending Designs",
-    fitGroup: "WOMEN",
-    image:
-      "https://images.unsplash.com/photo-1509631179647-0177331693ae?w=700",
-    height: "medium",
-  },
-  {
-    id: 6,
-    name: "Design Your Own Tee",
-    price: 499,
-    category: "Customize Collection",
-    fitGroup: "OVERSIZED",
-    image:
-      "https://images.unsplash.com/photo-1576566588028-4147f3842f27?w=700",
-    height: "short",
+    description: "Graphic Collection",
   },
 ];
 
+const CARD_HEIGHTS = ["tall", "short", "medium"];
+
 function Products({
+  products = [],
   selectedCategory = "ALL",
   searchQuery = "",
   onCustomizeClick,
   onQuickAdd,
   onOpenCustomizePage,
 }) {
+  const sourceProducts =
+    Array.isArray(products) && products.length > 0 ? products : FALLBACK_PRODUCTS;
+
   const filteredProducts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     const cat = (selectedCategory || "ALL").toUpperCase();
 
-    return products.filter((item) => {
-      const matchesCat =
-        cat === "ALL" ||
-        item.fitGroup === cat ||
-        item.category.toUpperCase().includes(cat);
+    return sourceProducts
+      .filter((item) => {
+        const itemCat = String(item.category || "").toUpperCase();
+        const itemDesc = String(item.description || "").toUpperCase();
+        const matchesCat =
+          cat === "ALL" ||
+          itemCat === cat ||
+          itemCat.includes(cat) ||
+          itemDesc.includes(cat);
 
-      const matchesSearch =
-        !q ||
-        item.name.toLowerCase().includes(q) ||
-        item.category.toLowerCase().includes(q) ||
-        item.fitGroup.toLowerCase().includes(q);
+        const matchesSearch =
+          !q ||
+          String(item.name || "").toLowerCase().includes(q) ||
+          itemCat.toLowerCase().includes(q) ||
+          itemDesc.toLowerCase().includes(q);
 
-      return matchesCat && matchesSearch;
-    });
-  }, [selectedCategory, searchQuery]);
+        return matchesCat && matchesSearch;
+      })
+      .map((item, idx) => ({
+        ...item,
+        height: item.height || CARD_HEIGHTS[idx % CARD_HEIGHTS.length],
+        image:
+          item.image ||
+          "https://images.unsplash.com/photo-1521572163474-6864f9cf17ab?w=700",
+      }));
+  }, [sourceProducts, selectedCategory, searchQuery]);
 
   const handleCustomize = (product) => {
     if (onCustomizeClick) {
@@ -127,53 +114,58 @@ function Products({
         </div>
       ) : (
         <div className="pinterest-grid">
-          {filteredProducts.map((product) => (
-            <article className="pinterest-card" key={product.id}>
-              <div className={`product-image ${product.height}`}>
-                <img src={product.image} alt={product.name} />
+          {filteredProducts.map((product) => {
+            const outOfStock =
+              typeof product.stock === "number" && product.stock <= 0;
+            return (
+              <article className="pinterest-card" key={product.id}>
+                <div className={`product-image ${product.height}`}>
+                  <img src={product.image} alt={product.name} />
 
-                <button
-                  className="save-product"
-                  type="button"
-                  aria-label="Save product"
-                  onClick={(e) => {
-                    e.currentTarget.classList.toggle("saved");
-                  }}
-                >
-                  ♡
-                </button>
+                  <button
+                    className="save-product"
+                    type="button"
+                    aria-label="Save product"
+                    onClick={(e) => {
+                      e.currentTarget.classList.toggle("saved");
+                    }}
+                  >
+                    ♡
+                  </button>
 
-                <button
-                  type="button"
-                  className="customize-product"
-                  onClick={() => handleCustomize(product)}
-                >
-                  CUSTOMIZE THIS →
-                </button>
-              </div>
-
-              <div className="product-info">
-                <div>
-                  <span>{product.category}</span>
-                  <h3>{product.name}</h3>
+                  <button
+                    type="button"
+                    className="customize-product"
+                    onClick={() => handleCustomize(product)}
+                  >
+                    CUSTOMIZE THIS →
+                  </button>
                 </div>
 
-                <div className="product-price-actions">
-                  <strong>₹{product.price}</strong>
-                  {onQuickAdd && (
-                    <button
-                      type="button"
-                      className="add-cart"
-                      aria-label={`Add ${product.name} to cart`}
-                      onClick={() => onQuickAdd(product)}
-                    >
-                      +
-                    </button>
-                  )}
+                <div className="product-info">
+                  <div>
+                    <span>{product.category}</span>
+                    <h3>{product.name}</h3>
+                  </div>
+
+                  <div className="product-price-actions">
+                    <strong>₹{product.price}</strong>
+                    {onQuickAdd && (
+                      <button
+                        type="button"
+                        className="add-cart"
+                        aria-label={`Add ${product.name} to cart`}
+                        onClick={() => onQuickAdd(product)}
+                        disabled={outOfStock}
+                      >
+                        {outOfStock ? "×" : "+"}
+                      </button>
+                    )}
+                  </div>
                 </div>
-              </div>
-            </article>
-          ))}
+              </article>
+            );
+          })}
         </div>
       )}
     </section>
@@ -181,4 +173,3 @@ function Products({
 }
 
 export default Products;
-

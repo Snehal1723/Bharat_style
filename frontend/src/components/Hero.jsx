@@ -17,7 +17,7 @@ function Hero() {
         </p>
 
         <div className="hero-buttons">
-          <a href="#products" className="btn-primary">
+          <a href="#shop" className="btn-primary">
             SHOP NOW →
           </a>
 

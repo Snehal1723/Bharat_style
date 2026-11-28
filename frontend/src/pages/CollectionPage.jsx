@@ -1,6 +1,10 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { API_URL } from "../api/client";
 
-const CATALOG_TEES = [
+const DEFAULT_SIZES = ["S", "M", "L", "XL", "XXL"];
+const DEFAULT_COLORS = ["Black", "White", "Indigo Slate"];
+
+const STARTER_TEES = [
   {
     id: "men-1",
     name: "Classic White Crew Tee",
@@ -9,7 +13,7 @@ const CATALOG_TEES = [
     sizes: ["S", "M", "L", "XL", "XXL"],
     colors: ["White", "Black", "Olive"],
     fabric: "220 GSM Combed Cotton",
-    inStock: true,
+    stock: 20,
     image:
       "https://images.unsplash.com/photo-1521572163474-6864f9cf17ab?auto=format&fit=crop&w=800&q=80",
   },
@@ -21,33 +25,9 @@ const CATALOG_TEES = [
     sizes: ["M", "L", "XL"],
     colors: ["Black", "Charcoal"],
     fabric: "240 GSM Heavyweight Jersey",
-    inStock: true,
+    stock: 15,
     image:
       "https://images.unsplash.com/photo-1503341504253-dff4815485f1?auto=format&fit=crop&w=800&q=80",
-  },
-  {
-    id: "men-3",
-    name: "Terracotta Everyday Tee",
-    category: "MEN",
-    price: 579,
-    sizes: ["S", "M", "L", "XL"],
-    colors: ["Coral", "Sand", "Teal"],
-    fabric: "Bio-Washed Cotton",
-    inStock: true,
-    image:
-      "https://images.unsplash.com/photo-1583743814966-8936f5b7be1a?auto=format&fit=crop&w=800&q=80",
-  },
-  {
-    id: "men-4",
-    name: "Urban Minimalist Polo Tee",
-    category: "MEN",
-    price: 749,
-    sizes: ["M", "L", "XL", "XXL"],
-    colors: ["Teal", "White", "Navy"],
-    fabric: "Pique Knit Cotton",
-    inStock: true,
-    image:
-      "https://images.unsplash.com/photo-1618354691373-d851c5c3a990?auto=format&fit=crop&w=800&q=80",
   },
   {
     id: "women-1",
@@ -57,21 +37,9 @@ const CATALOG_TEES = [
     sizes: ["S", "M", "L"],
     colors: ["Black", "Ivory"],
     fabric: "210 GSM Soft Cotton",
-    inStock: true,
+    stock: 18,
     image:
       "https://images.unsplash.com/photo-1503342217505-b0a15ec3261c?auto=format&fit=crop&w=800&q=80",
-  },
-  {
-    id: "women-2",
-    name: "Sand Relaxed Fit Tee",
-    category: "WOMEN",
-    price: 549,
-    sizes: ["S", "M", "L", "XL"],
-    colors: ["Sand", "Coral"],
-    fabric: "Bio-Washed Cotton",
-    inStock: true,
-    image:
-      "https://images.unsplash.com/photo-1554568218-0f1715e72254?auto=format&fit=crop&w=800&q=80",
   },
   {
     id: "oversized-1",
@@ -81,25 +49,36 @@ const CATALOG_TEES = [
     sizes: ["M", "L", "XL", "XXL"],
     colors: ["Charcoal", "Teal", "Ivory"],
     fabric: "260 GSM Heavyweight French Terry",
-    inStock: true,
+    stock: 20,
     image:
       "https://images.unsplash.com/photo-1576566588028-4147f3842f27?auto=format&fit=crop&w=800&q=80",
   },
-  {
-    id: "oversized-2",
-    name: "Street Studio Oversized Tee",
-    category: "OVERSIZED",
-    price: 849,
-    sizes: ["L", "XL", "XXL"],
-    colors: ["Black", "Saffron"],
-    fabric: "260 GSM Heavyweight Cotton",
-    inStock: true,
-    image:
-      "https://images.unsplash.com/photo-1622445275463-afa2ab738c34?auto=format&fit=crop&w=800&q=80",
-  },
 ];
 
+function normalizeBackendProduct(row) {
+  const rawCat = String(row.category || "MEN").toUpperCase();
+  const category = ["MEN", "WOMEN", "OVERSIZED"].includes(rawCat)
+    ? rawCat
+    : "MEN";
+
+  return {
+    id: row.id,
+    name: row.name,
+    category,
+    price: Number(row.price) || 499,
+    sizes: Array.isArray(row.sizes) && row.sizes.length ? row.sizes : DEFAULT_SIZES,
+    colors:
+      Array.isArray(row.colors) && row.colors.length ? row.colors : DEFAULT_COLORS,
+    fabric: row.description || "240 GSM Combed Cotton",
+    stock: Number(row.stock ?? 20),
+    image:
+      row.image ||
+      "https://images.unsplash.com/photo-1521572163474-6864f9cf17ab?auto=format&fit=crop&w=800&q=80",
+  };
+}
+
 function CollectionPage({
+  products = [],
   category = "MEN",
   onSelectCategory,
   onAddToCart,
@@ -107,18 +86,56 @@ function CollectionPage({
 }) {
   const [sizeFilter, setSizeFilter] = useState("ALL");
   const [selectedSizes, setSelectedSizes] = useState({});
+  const [fetchedTees, setFetchedTees] = useState(STARTER_TEES);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    if (Array.isArray(products) && products.length > 0) {
+      setLoading(false);
+      return;
+    }
+
+    let active = true;
+    setLoading(true);
+    fetch(`${API_URL}/api/products`)
+      .then((res) => (res.ok ? res.json() : Promise.reject()))
+      .then((data) => {
+        if (!active) return;
+        const list = Array.isArray(data?.products) ? data.products : [];
+        setFetchedTees(
+          list.length > 0 ? list.map(normalizeBackendProduct) : STARTER_TEES
+        );
+      })
+      .catch(() => {
+        if (active) setFetchedTees(STARTER_TEES);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [products]);
+
+  const sourceTees = useMemo(() => {
+    if (Array.isArray(products) && products.length > 0) {
+      return products.map(normalizeBackendProduct);
+    }
+    return fetchedTees;
+  }, [products, fetchedTees]);
 
   const normalizedCategory = (category || "ALL").toUpperCase();
 
   const visibleTees = useMemo(() => {
-    return CATALOG_TEES.filter((tee) => {
+    return sourceTees.filter((tee) => {
       const matchesCat =
         normalizedCategory === "ALL" || tee.category === normalizedCategory;
       const matchesSize =
         sizeFilter === "ALL" || tee.sizes.includes(sizeFilter);
       return matchesCat && matchesSize;
     });
-  }, [normalizedCategory, sizeFilter]);
+  }, [sourceTees, normalizedCategory, sizeFilter]);
 
   const getChosenSize = (tee) => selectedSizes[tee.id] || tee.sizes[0] || "L";
 
@@ -140,8 +157,9 @@ function CollectionPage({
               : `${normalizedCategory} T-SHIRTS COLLECTION`}
           </h1>
           <p className="collection-subtitle">
-            {visibleTees.length} design(s) available right now. Pick size and add
-            directly to cart.
+            {loading
+              ? "Loading catalogue..."
+              : `${visibleTees.length} design(s) available right now. Pick size and add directly to cart.`}
           </p>
         </div>
 
@@ -192,11 +210,14 @@ function CollectionPage({
         <div className="collection-grid">
           {visibleTees.map((tee) => {
             const activeSize = getChosenSize(tee);
+            const inStock = Number(tee.stock ?? 20) > 0;
             return (
               <article className="collection-tee-card" key={tee.id}>
                 <div className="collection-tee-img">
                   <img src={tee.image} alt={tee.name} />
-                  <span className="collection-stock-badge">AVAILABLE</span>
+                  <span className="collection-stock-badge">
+                    {inStock ? "AVAILABLE" : "OUT OF STOCK"}
+                  </span>
                 </div>
 
                 <div className="collection-tee-body">
@@ -235,6 +256,7 @@ function CollectionPage({
                     <button
                       type="button"
                       className="btn-primary collection-add-btn"
+                      disabled={!inStock}
                       onClick={() =>
                         onAddToCart?.({
                           ...tee,
@@ -242,7 +264,7 @@ function CollectionPage({
                         })
                       }
                     >
-                      ADD ({activeSize}) TO CART
+                      {inStock ? `ADD (${activeSize}) TO CART` : "OUT OF STOCK"}
                     </button>
                   </div>
                 </div>

@@ -1,38 +1,58 @@
+import os
+from contextlib import asynccontextmanager
 
+from dotenv import load_dotenv
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.payment import router as payment_router
+from app.database import init_db, ping_db
+from app.router import router
 
-app = FastAPI(
-    title="Bharat Style API",
-    description="Bharat Style Shopping Website API",
-    version="1.0.0"
-)
+load_dotenv()
+
+APP_NAME = os.getenv("APP_NAME", "Bharat Style API")
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    init_db()
+    yield
+
+
+default_origins = [
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
+    "https://frontend-nine-gamma-26.vercel.app",
+]
+extra_origins = [
+    origin.strip()
+    for origin in os.getenv("ALLOWED_ORIGINS", "").split(",")
+    if origin.strip()
+]
+allow_origins = list(dict.fromkeys(default_origins + extra_origins))
+
+app = FastAPI(title=APP_NAME, version="1.0.0", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://localhost:5173",
-        "http://127.0.0.1:5173",
-        "http://localhost:3000"
-    ],
+    allow_origins=allow_origins,
     allow_credentials=True,
     allow_methods=["*"],
-    allow_headers=["*"]
+    allow_headers=["*"],
 )
 
-app.include_router(payment_router)
+app.include_router(router)
 
 
 @app.get("/")
-def home():
+def health_check():
+    db_ok = False
+    try:
+        db_ok = ping_db()
+    except Exception:
+        db_ok = False
     return {
-        "message": "Welcome to Bharat Style API",
-        "status": "Running"
+        "status": "ok" if db_ok else "degraded",
+        "service": APP_NAME,
+        "database": "connected" if db_ok else "unreachable",
     }
-
-
-@app.get("/health")
-def health():
-    return {"status": "healthy"}

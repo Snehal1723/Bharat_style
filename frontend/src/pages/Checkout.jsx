@@ -1,6 +1,9 @@
 import { useState } from "react";
 
-const API_URL = "http://localhost:8000";
+const API_URL = (import.meta.env.VITE_API_URL || "http://localhost:8000").replace(
+  /\/+$/,
+  ""
+);
 
 function isRenderableImage(src = "") {
   if (!src || typeof src !== "string") return false;
@@ -26,6 +29,31 @@ function loadRazorpayScript() {
   });
 }
 
+function normalizeOrderItems(cartItems, fallbackAmount) {
+  if (Array.isArray(cartItems) && cartItems.length > 0) {
+    return cartItems.map((item, idx) => ({
+      cartKey: item.cartKey || `item-${idx + 1}`,
+      name: item.name || "Custom T-Shirt",
+      qty: Math.max(1, Number(item.qty || 1)),
+      isCustom: Boolean(item.isCustom),
+      designName: item.designName || "",
+      printPlacement: item.printPlacement || "",
+      image: isRenderableImage(item.image) ? item.image : "",
+    }));
+  }
+  return [
+    {
+      cartKey: "item-default",
+      name: "Custom T-shirt",
+      qty: 1,
+      isCustom: false,
+      designName: "",
+      printPlacement: "",
+      image: "",
+    },
+  ];
+}
+
 function Checkout({
   cartItems = [],
   totalAmount = 499,
@@ -45,10 +73,44 @@ function Checkout({
   const [message, setMessage] = useState("");
   const [paymentSuccess, setPaymentSuccess] = useState(false);
   const [paymentId, setPaymentId] = useState("");
+  const [orderId, setOrderId] = useState("");
   const [confirmedAmount, setConfirmedAmount] = useState(payAmount);
 
   const handleChange = (e) => {
     setCustomer((prev) => ({ ...prev, [e.target.name]: e.target.value }));
+  };
+
+  const completeOrderVerification = async (
+    { razorpay_order_id, razorpay_payment_id, razorpay_signature },
+    amountToCharge,
+    formattedItems
+  ) => {
+    setMessage("Verifying payment & creating order...");
+    const verifyResponse = await fetch(`${API_URL}/api/payment/verify`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        razorpay_order_id,
+        razorpay_payment_id,
+        razorpay_signature,
+        customer_name: customer.name.trim(),
+        customer_contact: customer.contact.trim(),
+        delivery_address: customer.address.trim(),
+        amount: amountToCharge,
+        items: formattedItems,
+      }),
+    });
+
+    const verifyData = await verifyResponse.json().catch(() => ({}));
+    if (!verifyResponse.ok || !verifyData.verified) {
+      throw new Error(verifyData.detail || "Payment verification failed.");
+    }
+
+    setPaymentId(verifyData.order?.payment_id || razorpay_payment_id);
+    setOrderId(verifyData.order?.id || "");
+    setPaymentSuccess(true);
+    setMessage("Payment verified and order placed!");
+    onPaymentSuccess?.(verifyData.order);
   };
 
   const handlePayment = async (e) => {
@@ -65,89 +127,88 @@ function Checkout({
       return;
     }
 
-    if (!/^\d{10}$/.test(customer.contact)) {
+    if (!/^\d{10}$/.test(customer.contact.trim())) {
       setMessage("Please enter a valid 10-digit mobile number.");
       return;
     }
 
     const amountToCharge = payAmount;
+    const formattedItems = normalizeOrderItems(cartItems, amountToCharge);
     setConfirmedAmount(amountToCharge);
     setLoading(true);
 
     try {
-      const scriptLoaded = await loadRazorpayScript();
-      if (!scriptLoaded) {
-        throw new Error("Unable to load Razorpay Checkout.");
-      }
-
       const orderResponse = await fetch(`${API_URL}/api/payment/create-order`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          amount: Math.round(amountToCharge * 100),
+          amount: amountToCharge,
+          currency: "INR",
         }),
       });
 
-      const orderData = await orderResponse.json();
+      const orderData = await orderResponse.json().catch(() => ({}));
       if (!orderResponse.ok) {
         throw new Error(orderData.detail || "Order creation failed.");
       }
 
-      const itemsSummary =
-        cartItems.length > 0
-          ? cartItems
-              .map(
-                (i) =>
-                  `${i.name} (Print: ${i.designName || "Standard"}) x${i.qty}`
-              )
-              .join(" | ")
-          : "Custom T-shirt (Demo product)";
+      if (orderData.dev_mode) {
+        await completeOrderVerification(
+          {
+            razorpay_order_id: orderData.id,
+            razorpay_payment_id: `pay_dev_${Date.now()}`,
+            razorpay_signature: "dev_signature",
+          },
+          amountToCharge,
+          formattedItems
+        );
+        setLoading(false);
+        return;
+      }
+
+      const scriptLoaded = await loadRazorpayScript();
+      if (!scriptLoaded || !window.Razorpay) {
+        throw new Error("Unable to load Razorpay Checkout.");
+      }
+
+      const itemsSummary = formattedItems
+        .map(
+          (i) =>
+            `${i.name} (Print: ${i.designName || "Standard"}) x${i.qty}`
+        )
+        .join(" | ");
 
       const options = {
-        key: orderData.key,
+        key: orderData.key_id,
         amount: orderData.amount,
-        currency: orderData.currency,
+        currency: orderData.currency || "INR",
         name: "BHARAT STYLE",
         description:
-          cartItems.length > 0
-            ? `Order (${cartItems.length} item(s))`
+          formattedItems.length > 0
+            ? `Order (${formattedItems.length} item(s))`
             : "Custom T-shirt Purchase",
-        order_id: orderData.order_id,
+        order_id: orderData.id,
         prefill: {
-          name: customer.name,
-          email: customer.email,
-          contact: customer.contact,
+          name: customer.name.trim(),
+          email: customer.email.trim(),
+          contact: customer.contact.trim(),
         },
         notes: {
-          delivery_address: customer.address,
+          delivery_address: customer.address.trim(),
           items: itemsSummary,
         },
         theme: { color: "#d95d39" },
         handler: async function (response) {
           try {
-            setMessage("Verifying payment...");
-            const verifyResponse = await fetch(`${API_URL}/api/payment/verify`, {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                razorpay_order_id: response.razorpay_order_id,
-                razorpay_payment_id: response.razorpay_payment_id,
-                razorpay_signature: response.razorpay_signature,
-              }),
-            });
-
-            const verifyData = await verifyResponse.json();
-            if (!verifyResponse.ok || !verifyData.success) {
-              throw new Error(verifyData.detail || "Payment verification failed.");
-            }
-
-            setPaymentId(verifyData.payment_id);
-            setPaymentSuccess(true);
-            setMessage("Payment verified successfully!");
-            onPaymentSuccess?.();
-          } catch {
+            await completeOrderVerification(
+              response,
+              amountToCharge,
+              formattedItems
+            );
+          } catch (err) {
             setMessage(
-              "Payment may have succeeded, but verification failed. Please check the Razorpay dashboard before retrying."
+              err.message ||
+                "Payment may have succeeded, but verification failed. Please check before retrying."
             );
           } finally {
             setLoading(false);
@@ -182,6 +243,11 @@ function Checkout({
           <div className="success-icon">✓</div>
           <h1>Payment Successful!</h1>
           <p>Thank you for shopping with Bharat Style.</p>
+          {orderId && (
+            <p>
+              <strong>Order ID:</strong> {orderId}
+            </p>
+          )}
           <p>
             <strong>Amount:</strong> ₹{confirmedAmount}
           </p>
