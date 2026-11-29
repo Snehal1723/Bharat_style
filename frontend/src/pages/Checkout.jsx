@@ -29,7 +29,7 @@ function loadRazorpayScript() {
   });
 }
 
-function normalizeOrderItems(cartItems, fallbackAmount) {
+function normalizeOrderItems(cartItems) {
   if (Array.isArray(cartItems) && cartItems.length > 0) {
     return cartItems.map((item, idx) => ({
       cartKey: item.cartKey || `item-${idx + 1}`,
@@ -133,7 +133,7 @@ function Checkout({
     }
 
     const amountToCharge = payAmount;
-    const formattedItems = normalizeOrderItems(cartItems, amountToCharge);
+    const formattedItems = normalizeOrderItems(cartItems);
     setConfirmedAmount(amountToCharge);
     setLoading(true);
 
@@ -153,17 +153,9 @@ function Checkout({
       }
 
       if (orderData.dev_mode) {
-        await completeOrderVerification(
-          {
-            razorpay_order_id: orderData.id,
-            razorpay_payment_id: `pay_dev_${Date.now()}`,
-            razorpay_signature: "dev_signature",
-          },
-          amountToCharge,
-          formattedItems
+        throw new Error(
+          "Payment gateway is running in dev bypass mode. Configure RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET."
         );
-        setLoading(false);
-        return;
       }
 
       const scriptLoaded = await loadRazorpayScript();
@@ -182,12 +174,18 @@ function Checkout({
         key: orderData.key_id,
         amount: orderData.amount,
         currency: orderData.currency || "INR",
-        name: "BHARAT STYLE",
+        name: "STYLEBHARAT",
         description:
           formattedItems.length > 0
             ? `Order (${formattedItems.length} item(s))`
             : "Custom T-shirt Purchase",
         order_id: orderData.id,
+        method: {
+          upi: true,
+          card: true,
+          netbanking: true,
+          wallet: true,
+        },
         prefill: {
           name: customer.name.trim(),
           email: customer.email.trim(),
@@ -197,7 +195,7 @@ function Checkout({
           delivery_address: customer.address.trim(),
           items: itemsSummary,
         },
-        theme: { color: "#d95d39" },
+        theme: { color: "#946b27" },
         handler: async function (response) {
           try {
             await completeOrderVerification(
@@ -242,7 +240,7 @@ function Checkout({
         <div className="checkout-card success-card">
           <div className="success-icon">✓</div>
           <h1>Payment Successful!</h1>
-          <p>Thank you for shopping with Bharat Style.</p>
+          <p>Thank you for shopping with StyleBharat.</p>
           {orderId && (
             <p>
               <strong>Order ID:</strong> {orderId}
@@ -275,7 +273,7 @@ function Checkout({
           </button>
         )}
 
-        <h1>BHARAT STYLE</h1>
+        <h1>STYLEBHARAT</h1>
         <p className="checkout-subtitle">Complete Your Order</p>
 
         {cartItems.length > 0 ? (

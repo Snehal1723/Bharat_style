@@ -88,7 +88,6 @@ def get_db() -> Generator[Session, None, None]:
 
 
 def init_db() -> None:
-    # Import models so all tables are registered on Base.metadata before creation
     from app import models  # noqa: F401
 
     Base.metadata.create_all(bind=engine)

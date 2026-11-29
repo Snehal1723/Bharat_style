@@ -1,4 +1,5 @@
 import { useState } from "react";
+import BrandLogo from "./BrandLogo";
 
 function Navbar({
   activePage = "home",
@@ -38,12 +39,19 @@ function Navbar({
   return (
     <header className="shopping-navbar">
       <div className="navbar-main">
-        <a href="/" className="brand-logo" onClick={(e) => go("home", e)}>
-          BHARAT<span>STYLE.</span>
+        <a
+          href="/"
+          className="brand-logo"
+          aria-label="StyleBharat Home"
+          onClick={(e) => go("home", e)}
+        >
+          <BrandLogo showTagline />
         </a>
 
         <form className="navbar-search" onSubmit={handleSearch}>
-          <span className="search-icon" aria-hidden="true">⌕</span>
+          <span className="search-icon" aria-hidden="true">
+            ⌕
+          </span>
           <input
             type="text"
             placeholder="Search T-shirts and designs..."

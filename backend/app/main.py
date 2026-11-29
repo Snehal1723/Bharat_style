@@ -1,5 +1,6 @@
 import os
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from dotenv import load_dotenv
 from fastapi import FastAPI
@@ -8,9 +9,11 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.database import init_db, ping_db
 from app.router import router
 
-load_dotenv()
+ENV_FILE = Path(__file__).resolve().parents[1] / ".env"
+load_dotenv(ENV_FILE, override=False)
+load_dotenv(override=False)
 
-APP_NAME = os.getenv("APP_NAME", "Bharat Style API")
+APP_NAME = os.getenv("APP_NAME", "StyleBharat API")
 
 
 @asynccontextmanager

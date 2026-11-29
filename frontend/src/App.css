@@ -3802,3 +3802,187 @@
     grid-template-columns: repeat(3, 1fr);
   }
 }
+
+/* ===== STYLEBHARAT BRAND LOCKUP & CHAMPAGNE-BRASS THEME ===== */
+:root {
+  --bs-ink: #161614;
+  --bs-muted: #5c5850;
+  --bs-surface: #ffffff;
+  --bs-cream: #faf7f2;
+  --bs-cream-soft: #f3ede2;
+  --bs-accent: #b88a3d;
+  --bs-accent-dark: #946b27;
+  --bs-gold: #d4a656;
+  --bs-border: #e5ded0;
+}
+
+.sb-brand-lockup {
+  display: inline-flex;
+  align-items: center;
+  gap: 11px;
+}
+
+.sb-logo-frame {
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #121210;
+  border: 1.5px solid #c99d4e;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  box-shadow: 0 6px 16px rgba(22, 22, 20, 0.14);
+}
+
+.sb-brand-lockup.is-compact .sb-logo-frame {
+  width: 38px;
+  height: 38px;
+  border-radius: 8px;
+}
+
+.sb-logo-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.sb-brand-text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.08;
+}
+
+.sb-brand-text strong {
+  font-family: 'Oswald', 'Georgia', serif;
+  font-size: 1.08rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: #161614;
+}
+
+.sb-brand-text small {
+  font-family: 'Inter', sans-serif;
+  font-size: 0.6rem;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  color: #946b27;
+  margin-top: 2px;
+}
+
+.sb-brand-lockup.is-light-text .sb-brand-text strong {
+  color: #f6ead2;
+}
+
+.sb-brand-lockup.is-light-text .sb-brand-text small {
+  color: #d4a656;
+}
+
+.brand span,
+.brand-logo span,
+.footer-brand span,
+.hero-tag,
+.eyebrow,
+.hero h1 span,
+.mode-pill > span {
+  color: #946b27 !important;
+}
+
+.shopping-navbar {
+  background: #ffffff !important;
+  border-bottom: 1px solid #e5ded0 !important;
+}
+
+.hero,
+.home-look-v2 .hero-frame-wrap {
+  background: linear-gradient(125deg, #ffffff 0%, #faf7f2 56%, #f2e7d2 100%) !important;
+  border-bottom: 1px solid #e5ded0 !important;
+}
+
+.home-look-v2 .hero-image {
+  border-color: #ffffff !important;
+  box-shadow: 14px 14px 0px #161614, 0 22px 42px rgba(22, 22, 20, 0.14) !important;
+}
+
+.home-look-v2 .image-label {
+  border-left-color: #b88a3d !important;
+}
+
+.btn-primary {
+  background: #161614 !important;
+  border-color: #161614 !important;
+  color: #ffffff !important;
+}
+
+.btn-primary:hover,
+.navbar-search button,
+.view-all-btn,
+.add-cart:hover,
+.upload-button:hover,
+.pay-now-btn,
+.checkout-home-btn,
+.customize-section .btn-primary,
+.combo-add-to-cart-btn {
+  background: #946b27 !important;
+  border-color: #946b27 !important;
+  color: #ffffff !important;
+}
+
+.btn-primary:hover,
+.navbar-search button:hover,
+.view-all-btn:hover,
+.pay-now-btn:hover,
+.checkout-home-btn:hover,
+.combo-add-to-cart-btn:hover {
+  background: #161614 !important;
+  border-color: #161614 !important;
+}
+
+.btn-outline {
+  border-color: #161614 !important;
+  color: #161614 !important;
+}
+
+.btn-outline:hover {
+  background: #161614 !important;
+  color: #ffffff !important;
+}
+
+.add-cart,
+.upload-button,
+.login-button {
+  background: #161614 !important;
+  color: #ffffff !important;
+}
+
+.login-button:hover {
+  background: #946b27 !important;
+}
+
+.nav-cart-pill,
+.mode-badge,
+.upload-icon,
+.pdf-preview {
+  background: #fbf5ea !important;
+  color: #946b27 !important;
+  border-color: #e4cfa5 !important;
+}
+
+.mode-pill-custom,
+.custom-showcase-card,
+.customize-section {
+  background: linear-gradient(135deg, #121210 0%, #24211c 100%) !important;
+  color: #ffffff !important;
+  border: 1px solid rgba(212, 166, 86, 0.35) !important;
+}
+
+.custom-step-card span {
+  color: #d4a656 !important;
+}
+
+.footer {
+  background: #10100e !important;
+  border-top: 3px solid #b88a3d !important;
+}
