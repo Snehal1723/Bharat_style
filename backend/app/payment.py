@@ -5,8 +5,12 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import razorpay
 from dotenv import load_dotenv
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
+
+from app.database import get_db
+from app.models import OrderModel, serialize_order
 
 ENV_FILE = Path(__file__).resolve().parents[1] / ".env"
 load_dotenv(ENV_FILE, override=False)
@@ -102,7 +106,7 @@ def create_order(data: CreateOrderRequest):
 
 
 @router.post("/verify")
-def verify_payment(data: VerifyPaymentRequest):
+def verify_payment(data: VerifyPaymentRequest, db: Session = Depends(get_db)):
     key_id, key_secret = _get_razorpay_keys()
     if not key_id or not key_secret:
         raise HTTPException(
@@ -126,17 +130,24 @@ def verify_payment(data: VerifyPaymentRequest):
         })
 
         saved_order["status"] = "VERIFIED"
-        order_record = {
-            "id": f"ORD-{uuid.uuid4().hex[:8].upper()}",
-            "razorpay_order_id": data.razorpay_order_id,
-            "payment_id": data.razorpay_payment_id,
-            "customer_name": data.customer_name,
-            "customer_contact": data.customer_contact,
-            "delivery_address": data.delivery_address,
-            "amount": data.amount or saved_order["amount"],
-            "status": "Pending",
-            "items": [item.model_dump() for item in data.items],
-        }
+        order_amount = data.amount or saved_order["amount"]
+
+        row = OrderModel(
+            id=f"ORD-{uuid4_id := uuid.uuid4().hex[:8].upper()}",
+            customer_name=data.customer_name,
+            customer_contact=data.customer_contact,
+            delivery_address=data.delivery_address,
+            amount=order_amount,
+            status="Pending",
+            payment_id=data.razorpay_payment_id,
+            items=[item.model_dump() for item in data.items],
+        )
+        db.add(row)
+        db.commit()
+        db.refresh(row)
+
+        order_record = serialize_order(row)
+        order_record["razorpay_order_id"] = data.razorpay_order_id
 
         return {
             "success": True,

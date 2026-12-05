@@ -29,6 +29,7 @@ class ProductModel(Base):
     mrp = Column(Float, nullable=True)
     stock = Column(Integer, nullable=False, default=20)
     image = Column(String, nullable=False, default="")
+    images = Column(JSON, nullable=False, default=list)
     description = Column(String, nullable=False, default="")
     is_combo = Column(Integer, nullable=False, default=0)
     pack_qty = Column(Integer, nullable=False, default=1)
@@ -62,6 +63,7 @@ class ProductCreate(BaseModel):
     mrp: Optional[float] = Field(default=None, gt=0)
     stock: int = Field(default=20, ge=0)
     image: str = ""
+    images: List[str] = Field(default_factory=list)
     description: str = ""
     is_combo: bool = False
     pack_qty: int = Field(default=1, ge=1)
@@ -113,8 +115,11 @@ class VerifyPaymentRequest(BaseModel):
 # ---------------------------------------------------------------------------
 # Serializers
 # ---------------------------------------------------------------------------
-
 def serialize_product(row: ProductModel) -> Dict[str, Any]:
+    raw_imgs = list(row.images or [])
+    if row.image and row.image not in raw_imgs:
+        raw_imgs.insert(0, row.image)
+    primary_img = row.image or (raw_imgs[0] if raw_imgs else "")
     return {
         "id": row.id,
         "name": row.name,
@@ -122,13 +127,13 @@ def serialize_product(row: ProductModel) -> Dict[str, Any]:
         "price": row.price,
         "mrp": row.mrp,
         "stock": row.stock,
-        "image": row.image,
+        "image": primary_img,
+        "images": raw_imgs,
         "description": row.description,
         "is_combo": bool(row.is_combo),
         "pack_qty": row.pack_qty or 1,
         "pack_label": row.pack_label or "",
     }
-
 
 def serialize_order(row: OrderModel) -> Dict[str, Any]:
     return {

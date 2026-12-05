@@ -3,7 +3,7 @@ import hmac
 import os
 from typing import Optional
 from uuid import uuid4
-
+import razorpay
 from fastapi import APIRouter, Depends, Header, HTTPException, status
 from sqlalchemy.orm import Session
 
@@ -64,20 +64,44 @@ def admin_get_products(db: Session = Depends(get_db)):
     return {"products": [serialize_product(r) for r in rows]}
 
 
+# router.py (admin_create_product)
 @router.post(
     "/admin/products",
     status_code=status.HTTP_201_CREATED,
     dependencies=[Depends(require_admin)],
 )
 def admin_create_product(payload: ProductCreate, db: Session = Depends(get_db)):
+    is_combo_int = 1 if payload.is_combo or payload.category.upper() == "COMBO" else 0
+    pack_qty_val = max(2, payload.pack_qty) if is_combo_int else 1
+    pack_label_val = (
+        payload.pack_label.strip()
+        or (f"for {pack_qty_val} pcs" if is_combo_int else "")
+    )
+    category_val = "COMBO" if is_combo_int else payload.category.upper()
+
+    gallery = []
+    for src in payload.images or []:
+        cleaned = (src or "").strip()
+        if cleaned and cleaned not in gallery:
+            gallery.append(cleaned)
+    primary = (payload.image or "").strip()
+    if primary and primary not in gallery:
+        gallery.insert(0, primary)
+    primary = primary or (gallery[0] if gallery else "")
+
     row = ProductModel(
         id=payload.id or f"prod-{uuid4().hex[:8]}",
-        name=payload.name,
-        category=payload.category,
+        name=payload.name.strip(),
+        category=category_val,
         price=payload.price,
+        mrp=payload.mrp,
         stock=payload.stock,
-        image=payload.image,
-        description=payload.description,
+        image=primary,
+        images=gallery,
+        description=payload.description.strip(),
+        is_combo=is_combo_int,
+        pack_qty=pack_qty_val,
+        pack_label=pack_label_val,
     )
     db.add(row)
     db.commit()
@@ -187,7 +211,7 @@ def create_razorpay_order(payload: CreatePaymentOrderRequest):
         }
 
     try:
-        import razorpay
+        
 
         client = razorpay.Client(auth=(RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET))
         rp_order = client.order.create(
@@ -252,4 +276,3 @@ def verify_razorpay_payment(
         "verified": True,
         "order": serialize_order(row),
     }
-    

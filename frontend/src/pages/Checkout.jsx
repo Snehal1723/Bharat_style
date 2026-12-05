@@ -31,21 +31,36 @@ function loadRazorpayScript() {
 
 function normalizeOrderItems(cartItems) {
   if (Array.isArray(cartItems) && cartItems.length > 0) {
-    return cartItems.map((item, idx) => ({
-      cartKey: item.cartKey || `item-${idx + 1}`,
-      name: item.name || "Custom T-Shirt",
-      qty: Math.max(1, Number(item.qty || 1)),
-      isCustom: Boolean(item.isCustom),
-      designName: item.designName || "",
-      printPlacement: item.printPlacement || "",
-      image: isRenderableImage(item.image) ? item.image : "",
-    }));
+    return cartItems.map((item, idx) => {
+      const thumb = item.image || item.customDesign?.previewUrl || "";
+      const designName =
+        item.designName ||
+        item.customDesign?.fileName ||
+        item.customText ||
+        "";
+      const printPlacement = item.printPlacement || item.placement || "";
+      const sizeLabel = item.size || item.selectedSize || "";
+
+      return {
+        cartKey: item.cartKey || `item-${idx + 1}`,
+        name: sizeLabel ? `${item.name || "Custom T-Shirt"} (${sizeLabel})` : item.name || "Custom T-Shirt",
+        price: Number(item.price || 0),
+        qty: Math.max(1, Number(item.qty || 1)),
+        size: sizeLabel,
+        isCustom: Boolean(item.isCustom || designName || printPlacement),
+        designName,
+        printPlacement,
+        image: isRenderableImage(thumb) ? thumb : "",
+      };
+    });
   }
   return [
     {
       cartKey: "item-default",
       name: "Custom T-shirt",
+      price: 499,
       qty: 1,
+      size: "",
       isCustom: false,
       designName: "",
       printPlacement: "",
@@ -278,13 +293,22 @@ function Checkout({
 
         {cartItems.length > 0 ? (
           cartItems.map((item) => {
-            const hasThumb = isRenderableImage(item.image);
+            const thumb = item.image || item.customDesign?.previewUrl || "";
+            const hasThumb = isRenderableImage(thumb);
+            const designName =
+              item.designName ||
+              item.customDesign?.fileName ||
+              item.customText ||
+              "";
+            const placement = item.printPlacement || item.placement || "";
+            const sizeLabel = item.size || item.selectedSize || "";
+
             return (
               <div className="checkout-product" key={item.cartKey}>
                 <div className="checkout-item-left">
                   {hasThumb && (
                     <img
-                      src={item.image}
+                      src={thumb}
                       alt={item.name}
                       className="checkout-item-thumb"
                     />
@@ -293,9 +317,11 @@ function Checkout({
                     <h3>
                       {item.name} × {item.qty}
                     </h3>
-                    {item.isCustom && (
+                    {sizeLabel && <p>Size: {sizeLabel}</p>}
+                    {(item.isCustom || designName || placement) && (
                       <p>
-                        Print: {item.designName} · {item.printPlacement}
+                        {designName ? `Print: ${designName}` : "Custom Print"}
+                        {placement ? ` · ${placement}` : ""}
                       </p>
                     )}
                   </div>
