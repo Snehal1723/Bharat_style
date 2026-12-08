@@ -13,6 +13,8 @@ const ADMIN_MEDIA_KEY = "stylebharat_admin_media_v1";
 const MEDIA_UPDATED_EVENT = "stylebharat:media-updated";
 const MERCHANT_UPI_ID = "stylebharat@upi";
 const MERCHANT_NAME = "STYLEBHARAT";
+const API_BASE_URL =
+  import.meta.env.VITE_API_BASE_URL || "http://localhost:8000";
 
 const STATUSES = ["Pending", "Printing", "Shipped", "Delivered", "Cancelled"];
 
@@ -442,6 +444,37 @@ function PurchaseOrderModal({ order, fallbackId, onClose }) {
                 <span style={{ color: "#6e655a" }}>Issue Date: </span>
                 <strong>{orderDate}</strong>
               </div>
+              {(order.shiprocket_order_id ||
+                order.shipment_id ||
+                order.awb_code) && (
+                <div
+                  style={{
+                    marginTop: "6px",
+                    paddingTop: "6px",
+                    borderTop: "1px dashed #dfd5c3",
+                    fontSize: "12px",
+                  }}
+                >
+                  {order.shiprocket_order_id && (
+                    <div>
+                      <span style={{ color: "#6e655a" }}>SR Order: </span>
+                      <strong>{order.shiprocket_order_id}</strong>
+                    </div>
+                  )}
+                  {order.shipment_id && (
+                    <div>
+                      <span style={{ color: "#6e655a" }}>Shipment ID: </span>
+                      <strong>{order.shipment_id}</strong>
+                    </div>
+                  )}
+                  {order.awb_code && (
+                    <div>
+                      <span style={{ color: "#6e655a" }}>AWB: </span>
+                      <strong>{order.awb_code}</strong>
+                    </div>
+                  )}
+                </div>
+              )}
               <div style={{ marginTop: "4px" }}>
                 <span
                   style={{
@@ -1055,6 +1088,7 @@ function AdminPage({ onGoHome }) {
   const [selectedPoOrder, setSelectedPoOrder] = useState(null);
   const [selectedPoFallbackId, setSelectedPoFallbackId] = useState("");
 
+  const [shippingOrderId, setShippingOrderId] = useState("");
   const [syncing, setSyncing] = useState(false);
   const [toast, setToast] = useState("");
 
@@ -1120,6 +1154,48 @@ function AdminPage({ onGoHome }) {
     setTokenInput("");
     setUnlocked(false);
     setToast("");
+  };
+
+  const handleShipViaShiprocket = async (orderId) => {
+    setShippingOrderId(orderId);
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/shiprocket/create-shipment`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${adminToken.trim()}`,
+        },
+        body: JSON.stringify({ order_id: orderId }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        notify(data.detail || "Could not create Shiprocket shipment.");
+        return;
+      }
+
+      setOrders((prev) =>
+        prev.map((o) => {
+          const oid = o.id ?? o.order_id;
+          if (oid !== orderId) return o;
+          return (
+            data.order || {
+              ...o,
+              shiprocket_order_id: data.shiprocket_order_id,
+              shipment_id: data.shipment_id,
+              awb_code: data.awb_code ?? o.awb_code,
+              shiprocket_error: null,
+            }
+          );
+        })
+      );
+      notify(
+        `Shiprocket Order #${data.shiprocket_order_id} created for ${orderId}.`
+      );
+    } catch {
+      notify("Network error while creating Shiprocket shipment.");
+    } finally {
+      setShippingOrderId("");
+    }
   };
 
   const readSingleFileAsDataUrl = (file) =>
@@ -1521,8 +1597,12 @@ function AdminPage({ onGoHome }) {
       if (!q) return true;
       const cust = getCustomerInfo(o);
       const idStr = String(o.id ?? o.order_id ?? idx).toLowerCase();
+      const srIdStr = String(o.shiprocket_order_id ?? "").toLowerCase();
+      const awbStr = String(o.awb_code ?? "").toLowerCase();
       return (
         idStr.includes(q) ||
+        srIdStr.includes(q) ||
+        awbStr.includes(q) ||
         cust.name.toLowerCase().includes(q) ||
         cust.contact.toLowerCase().includes(q) ||
         cust.email.toLowerCase().includes(q)
@@ -2498,7 +2578,7 @@ function AdminPage({ onGoHome }) {
                 className="adm-search"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search ID, name, phone, email..."
+                placeholder="Search ID, SR ID, AWB, name, phone, email..."
               />
             </div>
 
@@ -2510,6 +2590,11 @@ function AdminPage({ onGoHome }) {
                 const st = order.status || "Pending";
                 const items = Array.isArray(order.items) ? order.items : [];
                 const cust = getCustomerInfo(order);
+                const hasShipment = Boolean(
+                  order.shiprocket_order_id ||
+                    order.shipment_id ||
+                    order.awb_code
+                );
 
                 return (
                   <article className="adm-order" key={oid}>
@@ -2549,6 +2634,87 @@ function AdminPage({ onGoHome }) {
                           <div>
                             <strong>Address:</strong> {cust.address || "—"}
                           </div>
+                        </div>
+
+                        <div
+                          style={{
+                            marginTop: "8px",
+                            padding: "8px 12px",
+                            borderRadius: "6px",
+                            background: hasShipment ? "#f4f8f2" : "#fffaf2",
+                            border: hasShipment
+                              ? "1px solid #c9dec2"
+                              : "1px solid #e7decb",
+                            fontSize: "12px",
+                            lineHeight: 1.55,
+                            color: "#2c2620",
+                          }}
+                        >
+                          <div
+                            style={{
+                              fontWeight: 700,
+                              fontSize: "11px",
+                              letterSpacing: "0.06em",
+                              textTransform: "uppercase",
+                              color: hasShipment ? "#2b6428" : "#946b27",
+                              marginBottom: "2px",
+                            }}
+                          >
+                            Shiprocket Shipment
+                          </div>
+
+                          {hasShipment ? (
+                            <div
+                              style={{
+                                display: "flex",
+                                flexWrap: "wrap",
+                                gap: "12px",
+                              }}
+                            >
+                              {order.shiprocket_order_id && (
+                                <span>
+                                  <strong>SR Order ID:</strong>{" "}
+                                  {order.shiprocket_order_id}
+                                </span>
+                              )}
+                              {order.shipment_id && (
+                                <span>
+                                  <strong>Shipment ID:</strong>{" "}
+                                  {order.shipment_id}
+                                </span>
+                              )}
+                              <span>
+                                <strong>AWB:</strong>{" "}
+                                {order.awb_code || "Pending courier assignment"}
+                              </span>
+                            </div>
+                          ) : (
+                            <div
+                              style={{
+                                display: "flex",
+                                flexWrap: "wrap",
+                                alignItems: "center",
+                                justifyContent: "space-between",
+                                gap: "8px",
+                              }}
+                            >
+                              <span style={{ color: "#6e655a" }}>
+                                {order.shiprocket_error
+                                  ? `Not synced: ${order.shiprocket_error}`
+                                  : "Shipment not created on Shiprocket yet."}
+                              </span>
+                              <button
+                                type="button"
+                                className="btn-outline"
+                                disabled={shippingOrderId === oid}
+                                onClick={() => handleShipViaShiprocket(oid)}
+                              >
+                                {shippingOrderId === oid
+                                  ? "Shipping..."
+                                  : "Ship via Shiprocket"}
+                              </button>
+                            </div>
+                          )}
                         </div>
                       </div>
 

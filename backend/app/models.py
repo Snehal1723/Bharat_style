@@ -47,6 +47,9 @@ class OrderModel(Base):
     amount = Column(Float, nullable=False)
     status = Column(String, nullable=False, default="Pending")
     payment_id = Column(String, nullable=False, default="manual_entry")
+    shiprocket_order_id = Column(String, nullable=True)
+    shipment_id = Column(String, nullable=True)
+    awb_code = Column(String, nullable=True)
     items = Column(JSON, nullable=False, default=list)
     created_at = Column(DateTime, default=datetime.utcnow)
 
@@ -135,6 +138,7 @@ def serialize_product(row: ProductModel) -> Dict[str, Any]:
         "pack_label": row.pack_label or "",
     }
 
+
 def serialize_order(row: OrderModel) -> Dict[str, Any]:
     return {
         "id": row.id,
@@ -144,5 +148,8 @@ def serialize_order(row: OrderModel) -> Dict[str, Any]:
         "amount": row.amount,
         "status": row.status,
         "payment_id": row.payment_id,
+        "shiprocket_order_id": row.shiprocket_order_id,
+        "shipment_id": row.shipment_id,
+        "awb_code": row.awb_code,
         "items": row.items or [],
     }

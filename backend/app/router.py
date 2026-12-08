@@ -1,8 +1,10 @@
 import hashlib
 import hmac
 import os
+from datetime import datetime
 from typing import Optional
 from uuid import uuid4
+
 import razorpay
 from fastapi import APIRouter, Depends, Header, HTTPException, status
 from sqlalchemy.orm import Session
@@ -20,13 +22,12 @@ from app.models import (
     serialize_order,
     serialize_product,
 )
+from app.shiprocket import ShiprocketError, create_shiprocket_order
 
 router = APIRouter(prefix="/api", tags=["Bharat Style"])
 
 APP_ENV = os.getenv("APP_ENV", "development").lower()
 ADMIN_TOKEN = os.getenv("ADMIN_TOKEN", "bharat123")
-RAZORPAY_KEY_ID = os.getenv("RAZORPAY_KEY_ID", "")
-RAZORPAY_KEY_SECRET = os.getenv("RAZORPAY_KEY_SECRET", "")
 
 
 def require_admin(authorization: Optional[str] = Header(default=None)) -> str:
@@ -64,7 +65,6 @@ def admin_get_products(db: Session = Depends(get_db)):
     return {"products": [serialize_product(r) for r in rows]}
 
 
-# router.py (admin_create_product)
 @router.post(
     "/admin/products",
     status_code=status.HTTP_201_CREATED,
@@ -192,10 +192,12 @@ def admin_update_order_status(
 
 @router.post("/payment/create-order")
 def create_razorpay_order(payload: CreatePaymentOrderRequest):
+    key_id = (os.getenv("RAZORPAY_KEY_ID") or "").strip()
+    key_secret = (os.getenv("RAZORPAY_KEY_SECRET") or "").strip()
     amount_paise = int(round(payload.amount * 100))
     receipt = payload.receipt or f"rcpt_{uuid4().hex[:10]}"
 
-    if not RAZORPAY_KEY_ID or not RAZORPAY_KEY_SECRET:
+    if not key_id or not key_secret:
         if APP_ENV == "production":
             raise HTTPException(
                 status_code=500,
@@ -211,9 +213,7 @@ def create_razorpay_order(payload: CreatePaymentOrderRequest):
         }
 
     try:
-        
-
-        client = razorpay.Client(auth=(RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET))
+        client = razorpay.Client(auth=(key_id, key_secret))
         rp_order = client.order.create(
             {
                 "amount": amount_paise,
@@ -226,7 +226,7 @@ def create_razorpay_order(payload: CreatePaymentOrderRequest):
             "amount": rp_order["amount"],
             "currency": rp_order["currency"],
             "receipt": rp_order.get("receipt", receipt),
-            "key_id": RAZORPAY_KEY_ID,
+            "key_id": key_id,
         }
     except Exception as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
@@ -236,19 +236,20 @@ def create_razorpay_order(payload: CreatePaymentOrderRequest):
 def verify_razorpay_payment(
     payload: VerifyPaymentRequest, db: Session = Depends(get_db)
 ):
+    key_secret = (os.getenv("RAZORPAY_KEY_SECRET") or "").strip()
     is_dev_payment = APP_ENV != "production" and (
-        not RAZORPAY_KEY_SECRET or payload.razorpay_order_id.startswith("order_dev_")
+        not key_secret or payload.razorpay_order_id.startswith("order_dev_")
     )
 
     if not is_dev_payment:
-        if not RAZORPAY_KEY_SECRET:
+        if not key_secret:
             raise HTTPException(
                 status_code=500,
                 detail="RAZORPAY_KEY_SECRET is not configured.",
             )
         message = f"{payload.razorpay_order_id}|{payload.razorpay_payment_id}".encode()
         expected_sig = hmac.new(
-            RAZORPAY_KEY_SECRET.encode(),
+            key_secret.encode(),
             message,
             hashlib.sha256,
         ).hexdigest()
@@ -258,6 +259,7 @@ def verify_razorpay_payment(
                 detail="Invalid Razorpay payment signature.",
             )
 
+    items_payload = [item.model_dump() for item in payload.items]
     row = OrderModel(
         id=f"ORD-{uuid4().hex[:6].upper()}",
         customer_name=payload.customer_name,
@@ -266,13 +268,41 @@ def verify_razorpay_payment(
         amount=payload.amount,
         status="Pending",
         payment_id=payload.razorpay_payment_id,
-        items=[item.model_dump() for item in payload.items],
+        items=items_payload,
     )
     db.add(row)
     db.commit()
     db.refresh(row)
 
+    shiprocket_error = None
+    try:
+        sr_res = create_shiprocket_order(
+            order_id=str(row.id),
+            order_date=datetime.now().strftime("%Y-%m-%d %H:%M"),
+            customer_name=payload.customer_name,
+            customer_email="orders@stylebharat.in",
+            customer_phone=payload.customer_contact,
+            shipping_address=payload.delivery_address,
+            items=items_payload,
+            sub_total=float(payload.amount),
+            payment_method="Prepaid",
+        )
+        if sr_res.get("order_id") is not None:
+            row.shiprocket_order_id = str(sr_res.get("order_id"))
+        if sr_res.get("shipment_id") is not None:
+            row.shipment_id = str(sr_res.get("shipment_id"))
+        if sr_res.get("awb_code"):
+            row.awb_code = str(sr_res.get("awb_code"))
+        db.commit()
+        db.refresh(row)
+    except ShiprocketError as sr_err:
+        shiprocket_error = str(sr_err)
+
+    order_record = serialize_order(row)
+    if shiprocket_error:
+        order_record["shiprocket_error"] = shiprocket_error
+
     return {
         "verified": True,
-        "order": serialize_order(row),
+        "order": order_record,
     }

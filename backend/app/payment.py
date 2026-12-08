@@ -1,5 +1,6 @@
 import os
 import uuid
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -11,6 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.models import OrderModel, serialize_order
+from app.shiprocket import ShiprocketError, create_shiprocket_order
 
 ENV_FILE = Path(__file__).resolve().parents[1] / ".env"
 load_dotenv(ENV_FILE, override=False)
@@ -131,23 +133,50 @@ def verify_payment(data: VerifyPaymentRequest, db: Session = Depends(get_db)):
 
         saved_order["status"] = "VERIFIED"
         order_amount = data.amount or saved_order["amount"]
+        items_payload = [item.model_dump() for item in data.items]
 
         row = OrderModel(
-            id=f"ORD-{uuid4_id := uuid.uuid4().hex[:8].upper()}",
+            id=f"ORD-{uuid.uuid4().hex[:8].upper()}",
             customer_name=data.customer_name,
             customer_contact=data.customer_contact,
             delivery_address=data.delivery_address,
             amount=order_amount,
             status="Pending",
             payment_id=data.razorpay_payment_id,
-            items=[item.model_dump() for item in data.items],
+            items=items_payload,
         )
         db.add(row)
         db.commit()
         db.refresh(row)
 
+        shiprocket_error = None
+        try:
+            sr_res = create_shiprocket_order(
+                order_id=str(row.id),
+                order_date=datetime.now().strftime("%Y-%m-%d %H:%M"),
+                customer_name=data.customer_name,
+                customer_email="orders@stylebharat.in",
+                customer_phone=data.customer_contact,
+                shipping_address=data.delivery_address,
+                items=items_payload,
+                sub_total=float(order_amount),
+                payment_method="Prepaid",
+            )
+            if sr_res.get("order_id") is not None:
+                row.shiprocket_order_id = str(sr_res.get("order_id"))
+            if sr_res.get("shipment_id") is not None:
+                row.shipment_id = str(sr_res.get("shipment_id"))
+            if sr_res.get("awb_code"):
+                row.awb_code = str(sr_res.get("awb_code"))
+            db.commit()
+            db.refresh(row)
+        except ShiprocketError as sr_err:
+            shiprocket_error = str(sr_err)
+
         order_record = serialize_order(row)
         order_record["razorpay_order_id"] = data.razorpay_order_id
+        if shiprocket_error:
+            order_record["shiprocket_error"] = shiprocket_error
 
         return {
             "success": True,
