@@ -1,5 +1,23 @@
-const RAW_API_URL = import.meta.env.VITE_API_URL || "http://localhost:8000";
-export const API_URL = RAW_API_URL.replace(/\/+$/, "");
+const FALLBACK_API_URL = import.meta.env.DEV
+  ? "http://localhost:8000"
+  : "https://bharat-style-three.vercel.app";
+
+function normalizeApiUrl(rawUrl) {
+  const raw = String(rawUrl || "").trim();
+  const mdMatch = raw.match(/\[[^\]]*\]\(([^)]+)\)/);
+  const extracted = mdMatch ? mdMatch[1] : raw;
+
+  const cleaned = extracted
+    .replace(/^\[+|\]+$/g, "")
+    .replace(/^(https?):\/([^/])/i, "$1://$2")
+    .replace(/\/+$/, "");
+
+  if (!cleaned) return FALLBACK_API_URL;
+  if (/^https?:\/\//i.test(cleaned)) return cleaned;
+  return `https://${cleaned}`;
+}
+
+export const API_URL = normalizeApiUrl(import.meta.env.VITE_API_URL);
 
 async function request(path, { method = "GET", body, token } = {}) {
   const headers = { "Content-Type": "application/json" };
