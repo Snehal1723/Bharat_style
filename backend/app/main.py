@@ -32,7 +32,10 @@ def ensure_db_initialized() -> None:
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    ensure_db_initialized()
+    try:
+        ensure_db_initialized()
+    except Exception as exc:
+        print(f"[DB INIT WARNING] {exc}")
     yield
 
 
