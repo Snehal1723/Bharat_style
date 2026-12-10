@@ -64,6 +64,14 @@ app.include_router(ship_router)
 
 
 @app.get("/")
+def root_status():
+    return {
+        "status": "ok",
+        "service": APP_NAME,
+    }
+
+
+@app.get("/health")
 def health_check():
     db_ok = False
     try:
