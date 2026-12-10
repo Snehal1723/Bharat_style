@@ -87,3 +87,6 @@ def health_check():
         "service": APP_NAME,
         "database": "connected" if db_ok else "unreachable",
     }
+@app.get("/_debug-routes")
+def debug_routes():
+    return [getattr(r, "path", str(r)) for r in app.routes]
