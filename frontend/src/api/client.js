@@ -1,4 +1,4 @@
-export const API_URL = "https://bharat-style-three.vercel.app";
+export const API_URL = "https://bharat-style.onrender.com";
 
 async function request(path, { method = "GET", body, token } = {}) {
   const headers = { "Content-Type": "application/json" };
