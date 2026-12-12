@@ -8,7 +8,7 @@ const FOOTER_DOCS = {
     sections: [
       {
         heading: "Our Story",
-        body: "StyleBharat crafts single T-shirts, combo packs, and custom-printed apparel for everyday wear, creators, events, and teams.",
+        body: "StyleBharat crafts single T-shirts, combo packs,Bulk Orders and custom-printed apparel for everyday wear, creators, events, and teams.",
       },
       {
         heading: "Craft & Print Quality",

@@ -135,7 +135,7 @@ def verify_payment(data: VerifyPaymentRequest, db: Session = Depends(get_db)):
         order_amount = data.amount or saved_order["amount"]
         items_payload = [item.model_dump() for item in data.items]
 
-        row = OrderModel(
+        row_kwargs = dict(
             id=f"ORD-{uuid.uuid4().hex[:8].upper()}",
             customer_name=data.customer_name,
             customer_contact=data.customer_contact,
@@ -145,6 +145,10 @@ def verify_payment(data: VerifyPaymentRequest, db: Session = Depends(get_db)):
             payment_id=data.razorpay_payment_id,
             items=items_payload,
         )
+        if hasattr(OrderModel, "payment_method"):
+            row_kwargs["payment_method"] = "Prepaid"
+
+        row = OrderModel(**row_kwargs)
         db.add(row)
         db.commit()
         db.refresh(row)

@@ -715,7 +715,7 @@ function Home({
         >
           <span>03</span>
           <div>
-            <strong>COMBO PACKS</strong>
+            <strong>BULK ORDERS</strong>
           </div>
         </button>
 
@@ -822,7 +822,7 @@ function Home({
         >
           <div className="mode-banner-header">
             <div>
-              <h2>COMBO PACKS</h2>
+              <h2>BULK ORDERS</h2>
             </div>
             <button
               type="button"

@@ -2,9 +2,11 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   createAdminOrder,
   createAdminProduct,
+  createShiprocketShipment,
   deleteAdminProduct,
   fetchAdminOrders,
   fetchAdminProducts,
+  trackShiprocketByOrderId,
   updateAdminOrderStatus,
 } from "../api/client";
 
@@ -13,8 +15,6 @@ const ADMIN_MEDIA_KEY = "stylebharat_admin_media_v1";
 const MEDIA_UPDATED_EVENT = "stylebharat:media-updated";
 const MERCHANT_UPI_ID = "stylebharat@upi";
 const MERCHANT_NAME = "STYLEBHARAT";
-const API_BASE_URL =
-  import.meta.env.VITE_API_BASE_URL || "http://localhost:8000";
 
 const STATUSES = ["Pending", "Printing", "Shipped", "Delivered", "Cancelled"];
 
@@ -51,6 +51,456 @@ const INITIAL_SLAB_CONFIG = [
   { label: "21–50 pcs", minQty: 21, maxQty: 50, discountPct: 18, manual: false },
   { label: "51+ pcs", minQty: 51, maxQty: 9999, discountPct: 25, manual: false },
 ];
+
+const ERP_STYLES = `
+  .erp-shell {
+    --bg: #f4f6f9;
+    --surface: #ffffff;
+    --surface-subtle: #f8fafc;
+    --surface-warm: #fbf9f5;
+    --border: #e2e8f0;
+    --border-strong: #cbd5e1;
+    --text: #0f172a;
+    --text-muted: #64748b;
+    --accent: #0f172a;
+    --gold: #946b27;
+    --gold-soft: #fdf8ee;
+    --gold-border: #e6cfa2;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    padding: 18px 16px 40px;
+    font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    font-size: 13px;
+  }
+  .erp-wrap {
+    max-width: 1180px;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .erp-topbar {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  }
+  .erp-brand-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .erp-brand-mark {
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+    background: var(--accent);
+    color: #f8fafc;
+    display: grid;
+    place-items: center;
+    font-weight: 700;
+    font-size: 12px;
+    letter-spacing: 0.04em;
+  }
+  .erp-title {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 700;
+    letter-spacing: -0.015em;
+    line-height: 1.2;
+  }
+  .erp-sub {
+    font-size: 11px;
+    color: var(--text-muted);
+    font-weight: 500;
+  }
+  .erp-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .erp-btn {
+    height: 32px;
+    padding: 0 12px;
+    border-radius: 7px;
+    font-size: 12px;
+    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    cursor: pointer;
+    border: 1px solid var(--border-strong);
+    background: var(--surface);
+    color: var(--text);
+    transition: background 0.14s ease, border-color 0.14s ease;
+    white-space: nowrap;
+  }
+  .erp-btn:hover:not(:disabled) {
+    background: var(--surface-subtle);
+    border-color: #94a3b8;
+  }
+  .erp-btn:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+  .erp-btn-primary {
+    background: var(--accent);
+    color: #ffffff;
+    border-color: var(--accent);
+  }
+  .erp-btn-primary:hover:not(:disabled) {
+    background: #1e293b;
+    border-color: #1e293b;
+  }
+  .erp-btn-gold {
+    background: var(--gold-soft);
+    color: #7c5618;
+    border-color: var(--gold-border);
+  }
+  .erp-btn-gold:hover:not(:disabled) {
+    background: #faefd8;
+  }
+  .erp-btn-sm {
+    height: 28px;
+    padding: 0 10px;
+    font-size: 11.5px;
+    border-radius: 6px;
+  }
+  .erp-nav-strip {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 6px 10px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .erp-tabs {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex-wrap: wrap;
+  }
+  .erp-tab {
+    height: 30px;
+    padding: 0 12px;
+    border-radius: 6px;
+    border: none;
+    background: transparent;
+    color: var(--text-muted);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .erp-tab:hover {
+    color: var(--text);
+    background: var(--surface-subtle);
+  }
+  .erp-tab.is-active {
+    background: var(--accent);
+    color: #ffffff;
+  }
+  .erp-toast {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-left: 3.5px solid var(--gold);
+    border-radius: 8px;
+    padding: 9px 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    font-size: 12px;
+    font-weight: 500;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  }
+  .erp-toast button {
+    border: none;
+    background: transparent;
+    color: var(--text-muted);
+    cursor: pointer;
+    font-size: 13px;
+    padding: 2px 6px;
+  }
+  .erp-kpis {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+    gap: 10px;
+  }
+  .erp-kpi {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    padding: 11px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+  .erp-kpi span {
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--text-muted);
+  }
+  .erp-kpi strong {
+    font-size: 18px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    font-variant-numeric: tabular-nums;
+  }
+  .erp-kpi.is-gold {
+    background: var(--gold-soft);
+    border-color: var(--gold-border);
+  }
+  .erp-kpi.is-gold strong {
+    color: #7c5618;
+  }
+  .erp-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px 16px;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
+  }
+  .erp-grid-2 {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+    gap: 12px;
+  }
+  .erp-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .erp-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--border);
+  }
+  .erp-chips {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    flex-wrap: wrap;
+  }
+  .erp-chip {
+    height: 26px;
+    padding: 0 10px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--surface-subtle);
+    color: var(--text-muted);
+    font-size: 11.5px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .erp-chip.is-active {
+    background: var(--accent);
+    color: #ffffff;
+    border-color: var(--accent);
+  }
+  .erp-search {
+    height: 30px;
+    min-width: 220px;
+    padding: 0 10px;
+    border-radius: 7px;
+    border: 1px solid var(--border-strong);
+    background: var(--surface);
+    color: var(--text);
+    font-size: 12px;
+  }
+  .erp-order-card {
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    background: var(--surface);
+    padding: 12px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+    transition: border-color 0.14s ease;
+  }
+  .erp-order-card:hover {
+    border-color: var(--border-strong);
+  }
+  .erp-order-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .erp-order-meta {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .erp-oid {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--gold);
+  }
+  .erp-pill {
+    font-size: 11px;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: 999px;
+    line-height: 1.3;
+  }
+  .erp-pill.is-pending { background: #fef3c7; color: #92400e; }
+  .erp-pill.is-printing { background: #e0e7ff; color: #3730a3; }
+  .erp-pill.is-shipped { background: #dbeafe; color: #1d4ed8; }
+  .erp-pill.is-delivered { background: #dcfce7; color: #166534; }
+  .erp-pill.is-cancelled { background: #fee2e2; color: #991b1b; }
+  .erp-pay-badge {
+    font-size: 10.5px;
+    font-weight: 700;
+    padding: 2px 7px;
+    border-radius: 5px;
+    letter-spacing: 0.03em;
+  }
+  .erp-pay-cod { background: #ffedd5; color: #9a3412; border: 1px solid #fed7aa; }
+  .erp-pay-prepaid { background: #e0f2fe; color: #075985; border: 1px solid #bae6fd; }
+  .erp-customer-strip {
+    background: var(--surface-warm);
+    border: 1px solid #ece4d4;
+    border-radius: 7px;
+    padding: 7px 10px;
+    font-size: 11.5px;
+    color: #334155;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 14px;
+  }
+  .erp-sr-box {
+    background: var(--surface-subtle);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    padding: 8px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .erp-sr-box.is-linked {
+    background: #f3faf5;
+    border-color: #bbf7d0;
+  }
+  .erp-sr-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .erp-sr-ids {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    font-size: 11.5px;
+    color: #1e293b;
+  }
+  .erp-track-drawer {
+    background: #ffffff;
+    border: 1px solid #d1fae5;
+    border-radius: 6px;
+    padding: 8px 10px;
+    font-size: 11.5px;
+    color: #1e293b;
+  }
+  .erp-right-cluster {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 6px;
+  }
+  .erp-amount {
+    font-size: 15px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    color: var(--text);
+  }
+  .erp-right-btns {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .erp-select-sm {
+    height: 28px;
+    padding: 0 8px;
+    border-radius: 6px;
+    border: 1px solid var(--border-strong);
+    background: var(--surface);
+    color: var(--text);
+    font-size: 11.5px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .erp-items-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding-top: 8px;
+    border-top: 1px solid var(--border);
+  }
+  .erp-item-chip {
+    background: var(--surface-subtle);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 5px 8px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 11.5px;
+  }
+  .erp-thumb {
+    width: 30px;
+    height: 30px;
+    border-radius: 5px;
+    object-fit: cover;
+    border: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+  .erp-thumb-badge {
+    width: 30px;
+    height: 30px;
+    border-radius: 5px;
+    background: #e2e8f0;
+    color: #334155;
+    font-size: 10px;
+    font-weight: 700;
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+  }
+  .erp-auth-box {
+    max-width: 380px;
+    margin: 48px auto;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 22px;
+    box-shadow: 0 8px 24px rgba(15, 23, 42, 0.06);
+  }
+`;
 
 function computeSlabRate(baseRate, discountPct) {
   const cleanBase = Math.max(1, Number(baseRate || 1));
@@ -123,6 +573,7 @@ const EMPTY_ORDER = {
   qty: "1",
   amount: "648",
   status: "Pending",
+  paymentMethod: "COD",
   designName: "",
   printPlacement: "Front Chest Print",
   image: "",
@@ -186,7 +637,9 @@ function mergeProductsWithCache(apiList = []) {
     (item) => normalizeImages(item).length > 0
   );
   const apiIds = new Set(
-    (Array.isArray(apiList) ? apiList : []).map((p) => String(p?.id ?? p?._id ?? ""))
+    (Array.isArray(apiList) ? apiList : []).map((p) =>
+      String(p?.id ?? p?._id ?? "")
+    )
   );
   const uniqueCached = cached.filter(
     (c) => !apiIds.has(String(c?.id ?? c?._id ?? ""))
@@ -230,6 +683,63 @@ function getCustomerInfo(order = {}) {
   };
 }
 
+function getPaymentMethodLabel(order = {}) {
+  const raw = String(order.payment_method || "").trim().toUpperCase();
+  if (raw === "COD" || raw === "CASH_ON_DELIVERY") return "COD";
+  if (String(order.payment_id || "").trim().toLowerCase() === "cod") {
+    return "COD";
+  }
+  return "Prepaid";
+}
+
+function extractTrackingSummary(trackingResp = {}) {
+  const payload = trackingResp?.tracking || trackingResp || {};
+  const td =
+    payload?.tracking_data && typeof payload.tracking_data === "object"
+      ? payload.tracking_data
+      : payload;
+
+  const trackArray = Array.isArray(td?.shipment_track)
+    ? td.shipment_track
+    : Array.isArray(payload?.shipment_track)
+    ? payload.shipment_track
+    : [];
+
+  const activities = Array.isArray(td?.shipment_track_activities)
+    ? td.shipment_track_activities
+    : Array.isArray(payload?.shipment_track_activities)
+    ? payload.shipment_track_activities
+    : [];
+
+  const firstTrack = trackArray[0] || {};
+  const currentStatus =
+    payload.current_status ||
+    firstTrack.current_status ||
+    td.current_status ||
+    (activities[0] && (activities[0].activity || activities[0].status)) ||
+    "Tracking available";
+
+  const currentLocation =
+    firstTrack.location ||
+    (activities[0] && activities[0].location) ||
+    td.delivered_to ||
+    "";
+
+  const courierName =
+    firstTrack.courier_name || td.courier_name || payload.courier_name || "";
+
+  const edd = td.edd || firstTrack.edd || "";
+
+  return {
+    currentStatus,
+    currentLocation,
+    courierName,
+    edd,
+    isMock: Boolean(payload.mock),
+    activities,
+  };
+}
+
 function buildUpiPayload({ upiId, payeeName, amount, poNumber }) {
   const cleanAmount = Math.max(0, Number(amount || 0));
   const params = new URLSearchParams({
@@ -270,6 +780,7 @@ function PurchaseOrderModal({ order, fallbackId, onClose }) {
 
   const customer = getCustomerInfo(order);
   const statusText = order.status || "Pending";
+  const payMethod = getPaymentMethodLabel(order);
   const totalAmount = Number(order.amount ?? order.total_amount ?? 0);
   const items = Array.isArray(order.items) ? order.items : [];
 
@@ -297,13 +808,8 @@ function PurchaseOrderModal({ order, fallbackId, onClose }) {
           <meta charset="utf-8" />
           <title>${poNumber} — STYLEBHARAT</title>
           <style>
-            @page {
-              size: A4 portrait;
-              margin: 14mm;
-            }
-            * {
-              box-sizing: border-box;
-            }
+            @page { size: A4 portrait; margin: 14mm; }
+            * { box-sizing: border-box; }
             body {
               margin: 0;
               padding: 0;
@@ -327,9 +833,7 @@ function PurchaseOrderModal({ order, fallbackId, onClose }) {
           <div class="sheet">${slip.innerHTML}</div>
           <script>
             window.onload = function () {
-              setTimeout(function () {
-                window.print();
-              }, 250);
+              setTimeout(function () { window.print(); }, 250);
             };
           </script>
         </body>
@@ -344,13 +848,13 @@ function PurchaseOrderModal({ order, fallbackId, onClose }) {
       style={{
         position: "fixed",
         inset: 0,
-        background: "rgba(24, 20, 15, 0.65)",
-        backdropFilter: "blur(3px)",
+        background: "rgba(15, 23, 42, 0.58)",
+        backdropFilter: "blur(2px)",
         display: "flex",
         alignItems: "center",
         justifyContent: "center",
         zIndex: 1000,
-        padding: "18px",
+        padding: "16px",
       }}
     >
       <div
@@ -362,59 +866,36 @@ function PurchaseOrderModal({ order, fallbackId, onClose }) {
           maxWidth: "780px",
           borderRadius: "12px",
           border: "1px solid #dfd5c3",
-          boxShadow: "0 24px 60px rgba(0, 0, 0, 0.35)",
+          boxShadow: "0 24px 60px rgba(0, 0, 0, 0.3)",
           maxHeight: "92vh",
           overflowY: "auto",
-          padding: "24px",
+          padding: "22px",
         }}
       >
-        <div
-          id="stylebharat-po-slip"
-          style={{
-            background: "#fffdf9",
-            color: "#1e1b18",
-          }}
-        >
-          <div
-            style={{
-              height: "4px",
-              background: "linear-gradient(90deg, #946b27, #c89d54, #946b27)",
-              borderRadius: "2px",
-              marginBottom: "20px",
-            }}
-          />
-
+        <div id="stylebharat-po-slip">
           <div
             style={{
               display: "flex",
               justifyContent: "space-between",
               alignItems: "flex-start",
               flexWrap: "wrap",
-              gap: "16px",
-              paddingBottom: "18px",
+              gap: "14px",
+              paddingBottom: "14px",
               borderBottom: "1px solid #e7decb",
             }}
           >
             <div>
-              <div
-                style={{
-                  fontSize: "26px",
-                  fontWeight: 700,
-                  letterSpacing: "0.14em",
-                  color: "#1e1b18",
-                  lineHeight: 1.1,
-                }}
-              >
+              <div style={{ fontSize: "24px", fontWeight: 700, letterSpacing: "0.12em" }}>
                 STYLEBHARAT
               </div>
               <div
                 style={{
-                  fontSize: "11px",
-                  letterSpacing: "0.18em",
+                  fontSize: "10.5px",
+                  letterSpacing: "0.16em",
                   textTransform: "uppercase",
                   color: "#946b27",
                   fontWeight: 700,
-                  marginTop: "6px",
+                  marginTop: "4px",
                 }}
               >
                 PURCHASE ORDER · PRODUCTION &amp; PAYMENT QR
@@ -426,67 +907,33 @@ function PurchaseOrderModal({ order, fallbackId, onClose }) {
                 background: "#faf6ee",
                 border: "1px solid #e7decb",
                 borderRadius: "8px",
-                padding: "12px 16px",
-                minWidth: "230px",
-                fontSize: "13px",
-                lineHeight: 1.65,
+                padding: "10px 14px",
+                minWidth: "220px",
+                fontSize: "12.5px",
+                lineHeight: 1.6,
               }}
             >
-              <div>
-                <span style={{ color: "#6e655a" }}>PO No: </span>
-                <strong style={{ color: "#1e1b18" }}>{poNumber}</strong>
-              </div>
-              <div>
-                <span style={{ color: "#6e655a" }}>Order ID: </span>
-                <strong>#{orderId}</strong>
-              </div>
-              <div>
-                <span style={{ color: "#6e655a" }}>Issue Date: </span>
-                <strong>{orderDate}</strong>
-              </div>
-              {(order.shiprocket_order_id ||
-                order.shipment_id ||
-                order.awb_code) && (
-                <div
-                  style={{
-                    marginTop: "6px",
-                    paddingTop: "6px",
-                    borderTop: "1px dashed #dfd5c3",
-                    fontSize: "12px",
-                  }}
-                >
-                  {order.shiprocket_order_id && (
-                    <div>
-                      <span style={{ color: "#6e655a" }}>SR Order: </span>
-                      <strong>{order.shiprocket_order_id}</strong>
-                    </div>
-                  )}
-                  {order.shipment_id && (
-                    <div>
-                      <span style={{ color: "#6e655a" }}>Shipment ID: </span>
-                      <strong>{order.shipment_id}</strong>
-                    </div>
-                  )}
-                  {order.awb_code && (
-                    <div>
-                      <span style={{ color: "#6e655a" }}>AWB: </span>
-                      <strong>{order.awb_code}</strong>
-                    </div>
-                  )}
+              <div><span style={{ color: "#6e655a" }}>PO No: </span><strong>{poNumber}</strong></div>
+              <div><span style={{ color: "#6e655a" }}>Order ID: </span><strong>#{orderId}</strong></div>
+              <div><span style={{ color: "#6e655a" }}>Date: </span><strong>{orderDate}</strong></div>
+              <div><span style={{ color: "#6e655a" }}>Mode: </span><strong>{payMethod}</strong></div>
+              {(order.shiprocket_order_id || order.shipment_id || order.awb_code) && (
+                <div style={{ marginTop: "4px", paddingTop: "4px", borderTop: "1px dashed #dfd5c3", fontSize: "11.5px" }}>
+                  {order.shiprocket_order_id && <div>SR: <strong>{order.shiprocket_order_id}</strong></div>}
+                  {order.shipment_id && <div>Shipment: <strong>{order.shipment_id}</strong></div>}
+                  {order.awb_code && <div>AWB: <strong>{order.awb_code}</strong></div>}
                 </div>
               )}
               <div style={{ marginTop: "4px" }}>
                 <span
                   style={{
                     display: "inline-block",
-                    padding: "2px 10px",
+                    padding: "2px 9px",
                     borderRadius: "999px",
-                    fontSize: "11px",
+                    fontSize: "10.5px",
                     fontWeight: 700,
-                    letterSpacing: "0.04em",
                     background: "#f3ead8",
                     color: "#7c5618",
-                    border: "1px solid #dec696",
                   }}
                 >
                   {statusText}
@@ -498,176 +945,46 @@ function PurchaseOrderModal({ order, fallbackId, onClose }) {
           <div
             style={{
               display: "grid",
-              gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))",
-              gap: "16px",
-              marginTop: "20px",
-              marginBottom: "22px",
+              gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))",
+              gap: "12px",
+              marginTop: "14px",
+              marginBottom: "16px",
+              fontSize: "12.5px",
             }}
           >
-            <div
-              style={{
-                background: "#faf6ee",
-                border: "1px solid #e7decb",
-                borderLeft: "3px solid #946b27",
-                borderRadius: "8px",
-                padding: "14px 16px",
-                fontSize: "13px",
-                lineHeight: 1.6,
-              }}
-            >
-              <div
-                style={{
-                  fontSize: "10px",
-                  fontWeight: 700,
-                  letterSpacing: "0.12em",
-                  textTransform: "uppercase",
-                  color: "#946b27",
-                  marginBottom: "6px",
-                }}
-              >
+            <div style={{ background: "#faf6ee", border: "1px solid #e7decb", borderRadius: "8px", padding: "12px" }}>
+              <div style={{ fontSize: "10px", fontWeight: 700, textTransform: "uppercase", color: "#946b27", marginBottom: "4px" }}>
                 Issued By
               </div>
-              <div style={{ fontSize: "15px", fontWeight: 700 }}>
-                StyleBharat Studio
-              </div>
-              <div style={{ color: "#575046" }}>
-                Custom Printed Apparel &amp; Merch Operations
-              </div>
+              <div style={{ fontWeight: 700 }}>StyleBharat Studio</div>
+              <div style={{ color: "#575046" }}>Custom Printed Apparel &amp; Merch Operations</div>
               {order.payment_id && (
-                <div
-                  style={{
-                    marginTop: "8px",
-                    paddingTop: "8px",
-                    borderTop: "1px dashed #dfd5c3",
-                    fontSize: "12px",
-                    color: "#3b352d",
-                  }}
-                >
-                  <strong>Payment Ref:</strong> {order.payment_id}
+                <div style={{ marginTop: "6px", fontSize: "11.5px" }}>
+                  <strong>Ref:</strong> {order.payment_id}
                 </div>
               )}
             </div>
 
-            <div
-              style={{
-                background: "#faf6ee",
-                border: "1px solid #e7decb",
-                borderLeft: "3px solid #1e1b18",
-                borderRadius: "8px",
-                padding: "14px 16px",
-                fontSize: "13px",
-                lineHeight: 1.6,
-              }}
-            >
-              <div
-                style={{
-                  fontSize: "10px",
-                  fontWeight: 700,
-                  letterSpacing: "0.12em",
-                  textTransform: "uppercase",
-                  color: "#6e655a",
-                  marginBottom: "6px",
-                }}
-              >
-                Customer &amp; Dispatch Details
+            <div style={{ background: "#faf6ee", border: "1px solid #e7decb", borderRadius: "8px", padding: "12px" }}>
+              <div style={{ fontSize: "10px", fontWeight: 700, textTransform: "uppercase", color: "#6e655a", marginBottom: "4px" }}>
+                Customer &amp; Dispatch
               </div>
-              <div style={{ fontSize: "15px", fontWeight: 700 }}>
-                {customer.name}
-              </div>
-              {customer.contact && (
-                <div style={{ color: "#3b352d" }}>Phone: {customer.contact}</div>
-              )}
-              {customer.email && (
-                <div style={{ color: "#3b352d" }}>Email: {customer.email}</div>
-              )}
-              {customer.address && (
-                <div style={{ color: "#575046", marginTop: "4px" }}>
-                  Address: {customer.address}
-                </div>
-              )}
+              <div style={{ fontWeight: 700 }}>{customer.name}</div>
+              {customer.contact && <div>Phone: {customer.contact}</div>}
+              {customer.email && <div>Email: {customer.email}</div>}
+              {customer.address && <div style={{ color: "#575046" }}>Address: {customer.address}</div>}
             </div>
           </div>
 
-          <div
-            style={{
-              border: "1px solid #e7decb",
-              borderRadius: "8px",
-              overflow: "hidden",
-            }}
-          >
-            <table
-              style={{
-                width: "100%",
-                borderCollapse: "collapse",
-                fontSize: "13px",
-              }}
-            >
+          <div style={{ border: "1px solid #e7decb", borderRadius: "8px", overflow: "hidden" }}>
+            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "12.5px" }}>
               <thead>
-                <tr
-                  style={{
-                    background: "#1e1b18",
-                    color: "#fffdf9",
-                  }}
-                >
-                  <th
-                    style={{
-                      padding: "11px 14px",
-                      textAlign: "left",
-                      fontSize: "11px",
-                      letterSpacing: "0.08em",
-                      textTransform: "uppercase",
-                      width: "44px",
-                    }}
-                  >
-                    #
-                  </th>
-                  <th
-                    style={{
-                      padding: "11px 14px",
-                      textAlign: "left",
-                      fontSize: "11px",
-                      letterSpacing: "0.08em",
-                      textTransform: "uppercase",
-                    }}
-                  >
-                    Item &amp; Print Specification
-                  </th>
-                  <th
-                    style={{
-                      padding: "11px 14px",
-                      textAlign: "right",
-                      fontSize: "11px",
-                      letterSpacing: "0.08em",
-                      textTransform: "uppercase",
-                      width: "70px",
-                    }}
-                  >
-                    Qty
-                  </th>
-                  <th
-                    style={{
-                      padding: "11px 14px",
-                      textAlign: "right",
-                      fontSize: "11px",
-                      letterSpacing: "0.08em",
-                      textTransform: "uppercase",
-                      width: "110px",
-                    }}
-                  >
-                    Rate
-                  </th>
-                  <th
-                    style={{
-                      padding: "11px 14px",
-                      textAlign: "right",
-                      fontSize: "11px",
-                      letterSpacing: "0.08em",
-                      textTransform: "uppercase",
-                      width: "120px",
-                    }}
-                  >
-                    Amount
-                  </th>
+                <tr style={{ background: "#1e1b18", color: "#fffdf9" }}>
+                  <th style={{ padding: "9px 12px", textAlign: "left", width: "38px" }}>#</th>
+                  <th style={{ padding: "9px 12px", textAlign: "left" }}>Item &amp; Print Spec</th>
+                  <th style={{ padding: "9px 12px", textAlign: "right", width: "60px" }}>Qty</th>
+                  <th style={{ padding: "9px 12px", textAlign: "right", width: "100px" }}>Rate</th>
+                  <th style={{ padding: "9px 12px", textAlign: "right", width: "110px" }}>Amount</th>
                 </tr>
               </thead>
               <tbody>
@@ -684,100 +1001,33 @@ function PurchaseOrderModal({ order, fallbackId, onClose }) {
                       item.price !== undefined
                         ? Number(item.price)
                         : Math.round(lineTotal / qty);
-                    const artLabel =
-                      item.designName || item.customDesign?.fileName || "";
+                    const artLabel = item.designName || item.customDesign?.fileName || "";
                     const spotLabel = item.printPlacement || item.placement || "";
-
                     return (
-                      <tr
-                        key={item.cartKey || idx}
-                        style={{
-                          background: idx % 2 === 1 ? "#faf6ee" : "#fffdf9",
-                          borderBottom: "1px solid #ece3d2",
-                        }}
-                      >
-                        <td
-                          style={{
-                            padding: "12px 14px",
-                            color: "#6e655a",
-                            fontWeight: 600,
-                          }}
-                        >
-                          {idx + 1}
-                        </td>
-                        <td style={{ padding: "12px 14px" }}>
-                          <div style={{ fontWeight: 700, color: "#1e1b18" }}>
-                            {item.name || "Custom Printed T-Shirt"}
-                          </div>
+                      <tr key={item.cartKey || idx} style={{ borderBottom: "1px solid #ece3d2" }}>
+                        <td style={{ padding: "10px 12px", color: "#6e655a" }}>{idx + 1}</td>
+                        <td style={{ padding: "10px 12px" }}>
+                          <div style={{ fontWeight: 700 }}>{item.name || "Custom Printed T-Shirt"}</div>
                           {(item.isCustom || artLabel || spotLabel) && (
-                            <div
-                              style={{
-                                fontSize: "12px",
-                                color: "#6e655a",
-                                marginTop: "3px",
-                              }}
-                            >
-                              {artLabel
-                                ? `Artwork: ${artLabel}`
-                                : "Custom Print"}
-                              {spotLabel ? ` · Placement: ${spotLabel}` : ""}
+                            <div style={{ fontSize: "11.5px", color: "#6e655a" }}>
+                              {artLabel ? `Artwork: ${artLabel}` : "Custom Print"}
+                              {spotLabel ? ` · ${spotLabel}` : ""}
                             </div>
                           )}
                         </td>
-                        <td
-                          style={{
-                            padding: "12px 14px",
-                            textAlign: "right",
-                            fontWeight: 600,
-                          }}
-                        >
-                          {qty}
-                        </td>
-                        <td
-                          style={{
-                            padding: "12px 14px",
-                            textAlign: "right",
-                            color: "#3b352d",
-                          }}
-                        >
-                          {formatINR(unitPrice)}
-                        </td>
-                        <td
-                          style={{
-                            padding: "12px 14px",
-                            textAlign: "right",
-                            fontWeight: 700,
-                            color: "#1e1b18",
-                          }}
-                        >
-                          {formatINR(lineTotal)}
-                        </td>
+                        <td style={{ padding: "10px 12px", textAlign: "right" }}>{qty}</td>
+                        <td style={{ padding: "10px 12px", textAlign: "right" }}>{formatINR(unitPrice)}</td>
+                        <td style={{ padding: "10px 12px", textAlign: "right", fontWeight: 700 }}>{formatINR(lineTotal)}</td>
                       </tr>
                     );
                   })
                 ) : (
-                  <tr style={{ background: "#fffdf9" }}>
-                    <td style={{ padding: "12px 14px", color: "#6e655a" }}>
-                      1
-                    </td>
-                    <td style={{ padding: "12px 14px", fontWeight: 700 }}>
-                      Custom Apparel Order
-                    </td>
-                    <td style={{ padding: "12px 14px", textAlign: "right" }}>
-                      1
-                    </td>
-                    <td style={{ padding: "12px 14px", textAlign: "right" }}>
-                      {formatINR(totalAmount)}
-                    </td>
-                    <td
-                      style={{
-                        padding: "12px 14px",
-                        textAlign: "right",
-                        fontWeight: 700,
-                      }}
-                    >
-                      {formatINR(totalAmount)}
-                    </td>
+                  <tr>
+                    <td style={{ padding: "10px 12px" }}>1</td>
+                    <td style={{ padding: "10px 12px", fontWeight: 700 }}>Custom Apparel Order</td>
+                    <td style={{ padding: "10px 12px", textAlign: "right" }}>1</td>
+                    <td style={{ padding: "10px 12px", textAlign: "right" }}>{formatINR(totalAmount)}</td>
+                    <td style={{ padding: "10px 12px", textAlign: "right", fontWeight: 700 }}>{formatINR(totalAmount)}</td>
                   </tr>
                 )}
               </tbody>
@@ -788,183 +1038,70 @@ function PurchaseOrderModal({ order, fallbackId, onClose }) {
             style={{
               display: "flex",
               justifyContent: "space-between",
-              alignItems: "stretch",
+              alignItems: "center",
               flexWrap: "wrap",
-              gap: "16px",
-              marginTop: "18px",
+              gap: "14px",
+              marginTop: "14px",
             }}
           >
             <div
               style={{
                 display: "flex",
                 alignItems: "center",
-                gap: "14px",
+                gap: "12px",
                 background: "#faf6ee",
                 border: "1px solid #e7decb",
                 borderRadius: "8px",
-                padding: "12px 14px",
-                flex: "1 1 320px",
+                padding: "10px 12px",
               }}
             >
-              {!qrError ? (
+              {!qrError && (
                 <img
                   src={qrImageUrl}
-                  alt={`UPI Payment QR for ${poNumber}`}
-                  width={116}
-                  height={116}
+                  alt={`UPI QR for ${poNumber}`}
+                  width={92}
+                  height={92}
                   onError={() => setQrError(true)}
-                  style={{
-                    width: "116px",
-                    height: "116px",
-                    background: "#ffffff",
-                    border: "1px solid #dfd5c3",
-                    borderRadius: "6px",
-                    padding: "4px",
-                    flexShrink: 0,
-                  }}
+                  style={{ width: "92px", height: "92px", background: "#fff", borderRadius: "6px", padding: "3px" }}
                 />
-              ) : (
-                <div
-                  style={{
-                    width: "116px",
-                    height: "116px",
-                    background: "#fffdf9",
-                    border: "1px dashed #946b27",
-                    borderRadius: "6px",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    textAlign: "center",
-                    fontSize: "11px",
-                    padding: "8px",
-                    color: "#6e655a",
-                    flexShrink: 0,
-                  }}
-                >
-                  Scan / Pay via UPI ID
-                </div>
               )}
-
-              <div style={{ fontSize: "12px", lineHeight: 1.55 }}>
-                <div
-                  style={{
-                    fontSize: "10px",
-                    fontWeight: 700,
-                    letterSpacing: "0.1em",
-                    textTransform: "uppercase",
-                    color: "#946b27",
-                    marginBottom: "4px",
-                  }}
-                >
-                  Scan to Pay via UPI (GPay / PhonePe / Paytm)
+              <div style={{ fontSize: "12px", lineHeight: 1.5 }}>
+                <div style={{ fontWeight: 700, color: "#946b27", fontSize: "10px", textTransform: "uppercase" }}>
+                  UPI Payment QR
                 </div>
-                <div>
-                  <strong>UPI ID:</strong> {MERCHANT_UPI_ID}
-                </div>
-                <div>
-                  <strong>Payable Amount:</strong> {formatINR(totalAmount)}
-                </div>
-                <div>
-                  <strong>Reference:</strong> {poNumber}
-                </div>
+                <div><strong>UPI:</strong> {MERCHANT_UPI_ID}</div>
+                <div><strong>Payable:</strong> {formatINR(totalAmount)}</div>
               </div>
             </div>
 
             <div
               style={{
-                minWidth: "240px",
                 background: "#faf6ee",
                 border: "1px solid #dec696",
                 borderRadius: "8px",
-                padding: "14px 18px",
+                padding: "12px 16px",
+                minWidth: "210px",
                 display: "flex",
                 justifyContent: "space-between",
                 alignItems: "center",
               }}
             >
-              <span
-                style={{
-                  fontSize: "12px",
-                  fontWeight: 700,
-                  letterSpacing: "0.08em",
-                  textTransform: "uppercase",
-                  color: "#6e655a",
-                }}
-              >
+              <span style={{ fontSize: "11px", fontWeight: 700, textTransform: "uppercase", color: "#6e655a" }}>
                 Total PO Value
               </span>
-              <span
-                style={{
-                  fontSize: "20px",
-                  fontWeight: 700,
-                  color: "#946b27",
-                }}
-              >
+              <span style={{ fontSize: "18px", fontWeight: 700, color: "#946b27" }}>
                 {formatINR(totalAmount)}
               </span>
             </div>
           </div>
-
-          <div
-            style={{
-              marginTop: "22px",
-              paddingTop: "12px",
-              borderTop: "1px solid #e7decb",
-              display: "flex",
-              justifyContent: "space-between",
-              flexWrap: "wrap",
-              gap: "8px",
-              fontSize: "11px",
-              color: "#6e655a",
-            }}
-          >
-            <span>
-              StyleBharat · Internal Purchase Order &amp; UPI Payment QR slip.
-            </span>
-            <span>Document Ref: {poNumber}</span>
-          </div>
         </div>
 
-        <div
-          style={{
-            display: "flex",
-            justifyContent: "flex-end",
-            gap: "12px",
-            marginTop: "22px",
-            paddingTop: "16px",
-            borderTop: "1px solid #ece3d2",
-          }}
-        >
-          <button
-            type="button"
-            onClick={onClose}
-            style={{
-              padding: "10px 18px",
-              borderRadius: "7px",
-              border: "1px solid #d6cbb7",
-              background: "#ffffff",
-              color: "#1e1b18",
-              fontWeight: 600,
-              cursor: "pointer",
-            }}
-          >
+        <div style={{ display: "flex", justifyContent: "flex-end", gap: "10px", marginTop: "18px" }}>
+          <button type="button" onClick={onClose} className="erp-btn">
             Close
           </button>
-          <button
-            type="button"
-            onClick={handleSavePdf}
-            style={{
-              padding: "10px 20px",
-              borderRadius: "7px",
-              border: "none",
-              background: "#946b27",
-              color: "#ffffff",
-              fontWeight: 700,
-              letterSpacing: "0.03em",
-              cursor: "pointer",
-            }}
-          >
-            Save as PDF / Print
+          <button type="button" onClick={handleSavePdf} className="erp-btn erp-btn-primary">
+            Save PDF / Print
           </button>
         </div>
       </div>
@@ -972,86 +1109,32 @@ function PurchaseOrderModal({ order, fallbackId, onClose }) {
   );
 }
 
-function PhotoGalleryPicker({
-  inputRef,
-  images = [],
-  onFilesSelected,
-  onRemoveAt,
-  onClearAll,
-}) {
+function PhotoGalleryPicker({ inputRef, images = [], onFilesSelected, onRemoveAt, onClearAll }) {
   return (
-    <div
-      style={{
-        display: "flex",
-        flexDirection: "column",
-        gap: "10px",
-        width: "100%",
-        minWidth: 0,
-        boxSizing: "border-box",
-      }}
-    >
-      <label
-        className="adm-field"
-        style={{ width: "100%", minWidth: 0, boxSizing: "border-box" }}
-      >
-        <span>Upload Multiple Photos (Front, Back, Fit — PNG, JPG, WEBP)</span>
+    <div className="erp-stack">
+      <label style={{ display: "flex", flexDirection: "column", gap: "4px", fontSize: "12px", fontWeight: 600 }}>
+        <span>Upload Photos (Front, Back, Fit)</span>
         <input
           ref={inputRef}
           type="file"
           multiple
           accept="image/png,image/jpeg,image/webp"
           onChange={(e) => onFilesSelected(e.target.files)}
-          style={{ width: "100%", minWidth: 0, boxSizing: "border-box" }}
         />
       </label>
 
       {images.length > 0 && (
-        <div
-          className="adm-preview-strip"
-          style={{
-            display: "flex",
-            flexWrap: "wrap",
-            alignItems: "center",
-            gap: "10px",
-            width: "100%",
-            minWidth: 0,
-            boxSizing: "border-box",
-          }}
-        >
+        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "8px" }}>
           {images.map((src, idx) => (
-            <div
-              key={`${idx}-${src.slice(0, 24)}`}
-              style={{
-                display: "flex",
-                flexDirection: "column",
-                alignItems: "center",
-                gap: "4px",
-              }}
-            >
-              <img
-                src={src}
-                alt={`Angle ${idx + 1}`}
-                className="adm-thumb"
-              />
-              <span style={{ fontSize: "11px" }}>
-                {idx === 0 ? "Cover" : `Photo ${idx + 1}`}
-              </span>
-              <button
-                type="button"
-                className="adm-del"
-                onClick={() => onRemoveAt(idx)}
-              >
+            <div key={`${idx}-${src.slice(0, 20)}`} style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "3px" }}>
+              <img src={src} alt={`Photo ${idx + 1}`} className="erp-thumb" />
+              <button type="button" className="erp-btn erp-btn-sm" onClick={() => onRemoveAt(idx)}>
                 ✕
               </button>
             </div>
           ))}
-          <button
-            type="button"
-            className="adm-del"
-            onClick={onClearAll}
-            style={{ marginLeft: "auto" }}
-          >
-            Clear All ({images.length})
+          <button type="button" className="erp-btn erp-btn-sm" onClick={onClearAll}>
+            Clear ({images.length})
           </button>
         </div>
       )}
@@ -1061,18 +1144,13 @@ function PhotoGalleryPicker({
 
 function AdminPage({ onGoHome }) {
   const [tokenInput, setTokenInput] = useState(
-    () =>
-      sessionStorage.getItem(TOKEN_KEY) || import.meta.env.VITE_ADMIN_TOKEN || ""
+    () => sessionStorage.getItem(TOKEN_KEY) || import.meta.env.VITE_ADMIN_TOKEN || ""
   );
-  const [adminToken, setAdminToken] = useState(
-    () => sessionStorage.getItem(TOKEN_KEY) || ""
-  );
-  const [unlocked, setUnlocked] = useState(
-    () => Boolean(sessionStorage.getItem(TOKEN_KEY))
-  );
+  const [adminToken, setAdminToken] = useState(() => sessionStorage.getItem(TOKEN_KEY) || "");
+  const [unlocked, setUnlocked] = useState(() => Boolean(sessionStorage.getItem(TOKEN_KEY)));
   const [authError, setAuthError] = useState("");
 
-  const [view, setView] = useState("overview");
+  const [view, setView] = useState("orders");
   const [catalogueAddMode, setCatalogueAddMode] = useState("BOTH");
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [search, setSearch] = useState("");
@@ -1089,6 +1167,8 @@ function AdminPage({ onGoHome }) {
   const [selectedPoFallbackId, setSelectedPoFallbackId] = useState("");
 
   const [shippingOrderId, setShippingOrderId] = useState("");
+  const [trackingOrderId, setTrackingOrderId] = useState("");
+  const [trackingByOrder, setTrackingByOrder] = useState({});
   const [syncing, setSyncing] = useState(false);
   const [toast, setToast] = useState("");
 
@@ -1106,19 +1186,14 @@ function AdminPage({ onGoHome }) {
         fetchAdminProducts(tok.trim()),
       ]);
       const apiOrders = Array.isArray(ordRes) ? ordRes : ordRes.orders || [];
-      const apiProducts = Array.isArray(prodRes)
-        ? prodRes
-        : prodRes.products || [];
+      const apiProducts = Array.isArray(prodRes) ? prodRes : prodRes.products || [];
 
       setOrders(apiOrders);
       setProducts(mergeProductsWithCache(apiProducts));
-      notify("Synced with PostgreSQL & Home display.");
+      notify("Synced with PostgreSQL.");
     } catch (err) {
       const msg = err.message || "Could not sync with backend API.";
-      if (
-        msg.toLowerCase().includes("401") ||
-        msg.toLowerCase().includes("token")
-      ) {
+      if (msg.toLowerCase().includes("401") || msg.toLowerCase().includes("token")) {
         setAuthError("Invalid admin token. Please sign in again.");
         setUnlocked(false);
       } else {
@@ -1153,26 +1228,19 @@ function AdminPage({ onGoHome }) {
     setAdminToken("");
     setTokenInput("");
     setUnlocked(false);
+    setTrackingByOrder({});
     setToast("");
   };
 
-  const handleShipViaShiprocket = async (orderId) => {
+  const handleShipViaShiprocket = async (order) => {
+    const orderId = order.id ?? order.order_id;
+    const payMethod = getPaymentMethodLabel(order);
     setShippingOrderId(orderId);
     try {
-      const res = await fetch(`${API_BASE_URL}/api/shiprocket/create-shipment`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${adminToken.trim()}`,
-        },
-        body: JSON.stringify({ order_id: orderId }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        notify(data.detail || "Could not create Shiprocket shipment.");
-        return;
-      }
-
+      const data = await createShiprocketShipment(
+        { order_id: orderId, payment_method: payMethod },
+        adminToken.trim()
+      );
       setOrders((prev) =>
         prev.map((o) => {
           const oid = o.id ?? o.order_id;
@@ -1180,6 +1248,7 @@ function AdminPage({ onGoHome }) {
           return (
             data.order || {
               ...o,
+              payment_method: payMethod,
               shiprocket_order_id: data.shiprocket_order_id,
               shipment_id: data.shipment_id,
               awb_code: data.awb_code ?? o.awb_code,
@@ -1188,13 +1257,41 @@ function AdminPage({ onGoHome }) {
           );
         })
       );
-      notify(
-        `Shiprocket Order #${data.shiprocket_order_id} created for ${orderId}.`
-      );
-    } catch {
-      notify("Network error while creating Shiprocket shipment.");
+      notify(`Shiprocket (${payMethod}) shipment created for ${orderId}.`);
+    } catch (err) {
+      notify(err.message || "Could not create Shiprocket shipment.");
     } finally {
       setShippingOrderId("");
+    }
+  };
+
+  const handleTrackShipment = async (orderId) => {
+    if (trackingByOrder[orderId]?.open) {
+      setTrackingByOrder((prev) => ({
+        ...prev,
+        [orderId]: { ...prev[orderId], open: false },
+      }));
+      return;
+    }
+
+    setTrackingOrderId(orderId);
+    try {
+      const data = await trackShiprocketByOrderId(orderId);
+      const summary = extractTrackingSummary(data);
+      setTrackingByOrder((prev) => ({
+        ...prev,
+        [orderId]: { open: true, loading: false, error: "", summary },
+      }));
+      notify(`Tracking loaded for ${orderId}: ${summary.currentStatus}`);
+    } catch (err) {
+      const msg = err.message || "Could not fetch shipment tracking.";
+      setTrackingByOrder((prev) => ({
+        ...prev,
+        [orderId]: { open: true, loading: false, error: msg, summary: null },
+      }));
+      notify(msg);
+    } finally {
+      setTrackingOrderId("");
     }
   };
 
@@ -1211,9 +1308,7 @@ function AdminPage({ onGoHome }) {
         return;
       }
       const reader = new FileReader();
-      reader.onload = () => {
-        resolve(typeof reader.result === "string" ? reader.result : "");
-      };
+      reader.onload = () => resolve(typeof reader.result === "string" ? reader.result : "");
       reader.onerror = () => resolve("");
       reader.readAsDataURL(file);
     });
@@ -1221,7 +1316,6 @@ function AdminPage({ onGoHome }) {
   const appendFilesToForm = async (fileList, setter) => {
     const files = Array.from(fileList || []);
     if (files.length === 0) return;
-
     const results = await Promise.all(files.map(readSingleFileAsDataUrl));
     const validUrls = results.filter((u) => hasImageSrc(u));
     if (validUrls.length === 0) return;
@@ -1231,10 +1325,7 @@ function AdminPage({ onGoHome }) {
       for (const url of validUrls) {
         if (!merged.includes(url)) merged.push(url);
       }
-      return {
-        ...prev,
-        images: merged,
-      };
+      return { ...prev, images: merged };
     });
   };
 
@@ -1248,28 +1339,20 @@ function AdminPage({ onGoHome }) {
   const toggleArrayValue = (fieldName, value) => {
     setComboForm((prev) => {
       const current = Array.isArray(prev[fieldName]) ? prev[fieldName] : [];
-      const exists = current.includes(value);
-      const next = exists
+      const next = current.includes(value)
         ? current.filter((item) => item !== value)
         : [...current, value];
-      return {
-        ...prev,
-        [fieldName]: next,
-      };
+      return { ...prev, [fieldName]: next };
     });
   };
 
   const handleComboMinPcsChange = (rawVal) => {
     const minVal = Math.max(2, Number(rawVal || 2));
     setComboForm((prev) => {
-      const baseRate = Math.max(
-        1,
-        Number(prev.base_rate || prev.bulk_slabs?.[0]?.rate || 1)
-      );
+      const baseRate = Math.max(1, Number(prev.base_rate || prev.bulk_slabs?.[0]?.rate || 1));
       const updatedSlabs = prev.bulk_slabs.map((s, idx) =>
         idx === 0 ? { ...s, label: `${minVal} pcs`, minQty: minVal } : s
       );
-      const nextSlabs = buildCalculatedSlabs(baseRate, updatedSlabs);
       return {
         ...prev,
         min_pcs: String(minVal),
@@ -1277,7 +1360,7 @@ function AdminPage({ onGoHome }) {
         pack_label: `for ${minVal} pcs`,
         base_rate: String(baseRate),
         price: String(baseRate * minVal),
-        bulk_slabs: nextSlabs,
+        bulk_slabs: buildCalculatedSlabs(baseRate, updatedSlabs),
       };
     });
   };
@@ -1287,12 +1370,11 @@ function AdminPage({ onGoHome }) {
     setComboForm((prev) => {
       const minVal = Math.max(2, Number(prev.min_pcs || 2));
       const derivedBaseRate = Math.max(1, Math.round(totalVal / minVal));
-      const nextSlabs = buildCalculatedSlabs(derivedBaseRate, prev.bulk_slabs);
       return {
         ...prev,
         price: rawTotal,
         base_rate: String(derivedBaseRate),
-        bulk_slabs: nextSlabs,
+        bulk_slabs: buildCalculatedSlabs(derivedBaseRate, prev.bulk_slabs),
       };
     });
   };
@@ -1302,12 +1384,11 @@ function AdminPage({ onGoHome }) {
     setComboForm((prev) => {
       const minVal = Math.max(2, Number(prev.min_pcs || 2));
       if (idx === 0) {
-        const nextSlabs = buildCalculatedSlabs(numRate, prev.bulk_slabs);
         return {
           ...prev,
           base_rate: String(numRate),
           price: String(numRate * minVal),
-          bulk_slabs: nextSlabs,
+          bulk_slabs: buildCalculatedSlabs(numRate, prev.bulk_slabs),
         };
       }
       const nextSlabs = prev.bulk_slabs.map((slab, i) =>
@@ -1320,10 +1401,7 @@ function AdminPage({ onGoHome }) {
   const handleSlabDiscountChange = (idx, rawPct) => {
     const pct = Math.min(99, Math.max(0, Number(rawPct || 0)));
     setComboForm((prev) => {
-      const baseRate = Math.max(
-        1,
-        Number(prev.base_rate || prev.bulk_slabs?.[0]?.rate || 1)
-      );
+      const baseRate = Math.max(1, Number(prev.base_rate || prev.bulk_slabs?.[0]?.rate || 1));
       const nextSlabs = prev.bulk_slabs.map((slab, i) => {
         if (i !== idx) return slab;
         const calcRate = idx === 0 ? baseRate : computeSlabRate(baseRate, pct);
@@ -1342,16 +1420,12 @@ function AdminPage({ onGoHome }) {
   const handleResetAutoSlabs = () => {
     setComboForm((prev) => {
       const minVal = Math.max(2, Number(prev.min_pcs || 2));
-      const baseRate = Math.max(
-        1,
-        Number(prev.base_rate || prev.bulk_slabs?.[0]?.rate || 1)
-      );
-      const resetSlabs = buildCalculatedSlabs(baseRate, prev.bulk_slabs, true);
+      const baseRate = Math.max(1, Number(prev.base_rate || prev.bulk_slabs?.[0]?.rate || 1));
       return {
         ...prev,
         base_rate: String(baseRate),
         price: String(baseRate * minVal),
-        bulk_slabs: resetSlabs,
+        bulk_slabs: buildCalculatedSlabs(baseRate, prev.bulk_slabs, true),
       };
     });
   };
@@ -1383,9 +1457,7 @@ function AdminPage({ onGoHome }) {
       setCachedAdminPhotos([finalCreated, ...existingCache]);
     }
 
-    notify(
-      `${successPrefix} "${finalCreated.name}" (${finalImages.length} photo(s)) — live on Home.`
-    );
+    notify(`${successPrefix} "${finalCreated.name}" — live on Home.`);
   };
 
   const handleAddSingleProduct = async (e) => {
@@ -1400,7 +1472,6 @@ function AdminPage({ onGoHome }) {
     }
 
     const gallery = [...singleForm.images];
-
     const payload = {
       name: singleForm.name.trim(),
       category: singleForm.category,
@@ -1416,7 +1487,7 @@ function AdminPage({ onGoHome }) {
     };
 
     try {
-      await persistCreatedItem(payload, "Saved Single Catalogue Item");
+      await persistCreatedItem(payload, "Saved Single Item");
       setSingleForm(EMPTY_SINGLE_PRODUCT);
       if (singleImageRef.current) singleImageRef.current.value = "";
     } catch (err) {
@@ -1427,8 +1498,7 @@ function AdminPage({ onGoHome }) {
   const handleAddComboPack = async (e) => {
     e.preventDefault();
     const minPcs = Math.max(2, Number(comboForm.min_pcs || comboForm.pack_qty || 2));
-    const computedDefaultPrice =
-      Number(comboForm.bulk_slabs?.[0]?.rate || 1) * minPcs;
+    const computedDefaultPrice = Number(comboForm.bulk_slabs?.[0]?.rate || 1) * minPcs;
     const price = Number(comboForm.price || computedDefaultPrice);
     const mrpVal = comboForm.mrp ? Number(comboForm.mrp) : null;
     const stock = Math.max(0, Number(comboForm.stock || 0));
@@ -1440,7 +1510,6 @@ function AdminPage({ onGoHome }) {
     }
 
     const gallery = [...comboForm.images];
-
     const payload = {
       name: comboForm.name.trim(),
       category: "COMBO",
@@ -1449,8 +1518,7 @@ function AdminPage({ onGoHome }) {
       stock,
       image: gallery[0] || "",
       images: gallery,
-      description:
-        comboForm.description.trim() || "Combo Pack · Team & Logo Print",
+      description: comboForm.description.trim() || "Combo Pack · Team & Logo Print",
       is_combo: true,
       pack_qty: minPcs,
       pack_label: packLabel,
@@ -1480,11 +1548,9 @@ function AdminPage({ onGoHome }) {
     try {
       await deleteAdminProduct(id, adminToken.trim());
       setProducts((prev) => prev.filter((p) => (p.id ?? p._id) !== id));
-      const updatedCache = getCachedAdminPhotos().filter(
-        (item) => (item.id ?? item._id) !== id
-      );
+      const updatedCache = getCachedAdminPhotos().filter((item) => (item.id ?? item._id) !== id);
       setCachedAdminPhotos(updatedCache);
-      notify("Deleted from catalogue & Home page.");
+      notify("Deleted from catalogue.");
     } catch (err) {
       notify(err.message || "Error deleting product.");
     }
@@ -1492,18 +1558,12 @@ function AdminPage({ onGoHome }) {
 
   const handleStatusUpdate = async (orderId, nextStatus) => {
     try {
-      const data = await updateAdminOrderStatus(
-        orderId,
-        nextStatus,
-        adminToken.trim()
-      );
+      const data = await updateAdminOrderStatus(orderId, nextStatus, adminToken.trim());
       const updatedOrder = data.order;
       setOrders((prev) =>
         prev.map((o) => {
           const oid = o.id ?? o.order_id;
-          return oid === orderId
-            ? updatedOrder || { ...o, status: nextStatus }
-            : o;
+          return oid === orderId ? updatedOrder || { ...o, status: nextStatus } : o;
         })
       );
       notify(`Order #${orderId} → ${nextStatus}`);
@@ -1521,6 +1581,7 @@ function AdminPage({ onGoHome }) {
       return;
     }
 
+    const paymentMethod = orderForm.paymentMethod === "COD" ? "COD" : "Prepaid";
     const payload = {
       customer_name: orderForm.customerName.trim(),
       customer_contact: orderForm.customerContact.trim(),
@@ -1528,7 +1589,8 @@ function AdminPage({ onGoHome }) {
       delivery_address: orderForm.deliveryAddress.trim(),
       amount,
       status: orderForm.status,
-      payment_id: "manual_entry",
+      payment_id: paymentMethod === "COD" ? "cod" : "manual_entry",
+      payment_method: paymentMethod,
       items: [
         {
           cartKey: `ord-item-${Date.now()}`,
@@ -1549,21 +1611,14 @@ function AdminPage({ onGoHome }) {
       setOrderForm(EMPTY_ORDER);
       if (orderImageRef.current) orderImageRef.current.value = "";
       setShowAddOrder(false);
-      notify(`Order #${created.id} saved to PostgreSQL.`);
+      notify(`Order #${created.id} (${paymentMethod}) created.`);
     } catch (err) {
       notify(err.message || "Error creating order.");
     }
   };
 
-  const singleItems = useMemo(
-    () => products.filter((p) => !isComboItem(p)),
-    [products]
-  );
-
-  const comboItems = useMemo(
-    () => products.filter((p) => isComboItem(p)),
-    [products]
-  );
+  const singleItems = useMemo(() => products.filter((p) => !isComboItem(p)), [products]);
+  const comboItems = useMemo(() => products.filter((p) => isComboItem(p)), [products]);
 
   const summary = useMemo(() => {
     const revenue = orders.reduce(
@@ -1588,10 +1643,7 @@ function AdminPage({ onGoHome }) {
     const q = search.trim().toLowerCase();
     return orders.filter((o, idx) => {
       const st = o.status || "Pending";
-      if (
-        statusFilter !== "ALL" &&
-        st.toLowerCase() !== statusFilter.toLowerCase()
-      ) {
+      if (statusFilter !== "ALL" && st.toLowerCase() !== statusFilter.toLowerCase()) {
         return false;
       }
       if (!q) return true;
@@ -1610,55 +1662,36 @@ function AdminPage({ onGoHome }) {
     });
   }, [orders, statusFilter, search]);
 
-  const formGrid2Style = {
-    display: "grid",
-    gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))",
-    gap: "12px",
-    width: "100%",
-    boxSizing: "border-box",
-  };
-
-  const formGrid3Style = {
-    display: "grid",
-    gridTemplateColumns: "repeat(auto-fit, minmax(130px, 1fr))",
-    gap: "12px",
-    width: "100%",
-    boxSizing: "border-box",
-  };
-
-  const chipToggleStyle = (active) => ({
-    padding: "5px 10px",
-    borderRadius: "999px",
-    fontSize: "12px",
-    fontWeight: 600,
-    cursor: "pointer",
-    border: active ? "1.5px solid #946b27" : "1px solid #d6cbb7",
-    background: active ? "#f7edd9" : "#ffffff",
-    color: active ? "#6b4710" : "#3b352d",
-  });
-
   if (!unlocked) {
     return (
-      <section className="adm-wrap">
-        <div className="adm-auth-box">
-          <span className="adm-tag">BHARAT STYLE</span>
-          <h1>Admin Sign In</h1>
-          <p>Enter your admin access key to continue.</p>
-          <form onSubmit={handleUnlock} className="adm-stack">
+      <section className="erp-shell">
+        <style>{ERP_STYLES}</style>
+        <div className="erp-auth-box">
+          <div className="erp-sub" style={{ color: "#946b27", fontWeight: 700, letterSpacing: "0.08em" }}>
+            STYLE BHARAT ERP
+          </div>
+          <h1 className="erp-title" style={{ marginTop: "4px", fontSize: "19px" }}>
+            Admin Sign In
+          </h1>
+          <p className="erp-sub" style={{ marginTop: "4px" }}>
+            Enter your admin access token to manage orders, catalogue &amp; shipments.
+          </p>
+          <form onSubmit={handleUnlock} className="erp-stack" style={{ marginTop: "14px" }}>
             <input
               type="password"
               value={tokenInput}
               onChange={(e) => setTokenInput(e.target.value)}
-              placeholder="Access key (e.g. bharat123)"
+              placeholder="Access token (e.g. bharat123)"
               required
+              style={{ height: "34px", padding: "0 10px", borderRadius: "7px", border: "1px solid #cbd5e1" }}
             />
-            {authError && <span className="adm-err">{authError}</span>}
-            <div className="adm-row">
-              <button type="submit" className="btn-primary">
-                Unlock →
+            {authError && <span style={{ color: "#b91c1c", fontSize: "12px" }}>{authError}</span>}
+            <div className="erp-actions">
+              <button type="submit" className="erp-btn erp-btn-primary">
+                Unlock Console →
               </button>
               {onGoHome && (
-                <button type="button" className="btn-outline" onClick={onGoHome}>
+                <button type="button" className="erp-btn" onClick={onGoHome}>
                   Storefront
                 </button>
               )}
@@ -1670,148 +1703,144 @@ function AdminPage({ onGoHome }) {
   }
 
   return (
-    <section className="adm-wrap">
-      <div className="adm-container">
-        <header className="adm-top">
-          <div>
-            <span className="adm-tag">BHARAT STYLE · ADMIN</span>
-            <h1>Dashboard</h1>
+    <section className="erp-shell">
+      <style>{ERP_STYLES}</style>
+      <div className="erp-wrap">
+        <header className="erp-topbar">
+          <div className="erp-brand-row">
+            <div className="erp-brand-mark">BS</div>
+            <div>
+              <h1 className="erp-title">Style Bharat· ERP Workbench</h1>
+              <div className="erp-sub">Orders · Shiprocket COD &amp; Tracking · Catalogue</div>
+            </div>
           </div>
 
-          <div className="adm-row">
+          <div className="erp-actions">
             <button
               type="button"
-              className="btn-outline"
+              className="erp-btn"
               onClick={() => syncWithApi(adminToken)}
               disabled={syncing}
             >
-              {syncing ? "Syncing..." : "↻ Sync"}
+              {syncing ? "Syncing..." : "↻ Sync DB"}
             </button>
-            <button type="button" className="btn-outline" onClick={handleLock}>
+            <button type="button" className="erp-btn" onClick={handleLock}>
               Lock
             </button>
             {onGoHome && (
-              <button type="button" className="btn-primary" onClick={onGoHome}>
-                Store →
+              <button type="button" className="erp-btn erp-btn-primary" onClick={onGoHome}>
+                Storefront →
               </button>
             )}
           </div>
         </header>
 
-        <nav className="adm-tabs" aria-label="Admin sections">
-          <button
-            type="button"
-            className={`adm-tab ${view === "overview" ? "is-active" : ""}`}
-            onClick={() => setView("overview")}
-          >
-            Overview
-          </button>
-          <button
-            type="button"
-            className={`adm-tab ${view === "catalogue" ? "is-active" : ""}`}
-            onClick={() => setView("catalogue")}
-          >
-            Catalogue ({singleItems.length}) &amp; Combos ({comboItems.length})
-          </button>
-          <button
-            type="button"
-            className={`adm-tab ${view === "orders" ? "is-active" : ""}`}
-            onClick={() => setView("orders")}
-          >
-            Orders ({orders.length})
-          </button>
-        </nav>
-
-        {toast && (
-          <div className="adm-toast" role="status">
-            <span>{toast}</span>
+        <div className="erp-nav-strip">
+          <nav className="erp-tabs" aria-label="ERP modules">
             <button
               type="button"
-              onClick={() => setToast("")}
-              aria-label="Dismiss"
+              className={`erp-tab ${view === "orders" ? "is-active" : ""}`}
+              onClick={() => setView("orders")}
             >
+              Orders ({orders.length})
+            </button>
+            <button
+              type="button"
+              className={`erp-tab ${view === "catalogue" ? "is-active" : ""}`}
+              onClick={() => setView("catalogue")}
+            >
+              Catalogue ({singleItems.length}) &amp; Combos ({comboItems.length})
+            </button>
+            <button
+              type="button"
+              className={`erp-tab ${view === "overview" ? "is-active" : ""}`}
+              onClick={() => setView("overview")}
+            >
+              Summary
+            </button>
+          </nav>
+
+          {view === "orders" && (
+            <button
+              type="button"
+              className="erp-btn erp-btn-primary erp-btn-sm"
+              onClick={() => setShowAddOrder((v) => !v)}
+            >
+              {showAddOrder ? "✕ Close Entry" : "+ New Order"}
+            </button>
+          )}
+        </div>
+
+        {toast && (
+          <div className="erp-toast" role="status">
+            <span>{toast}</span>
+            <button type="button" onClick={() => setToast("")} aria-label="Dismiss">
               ✕
             </button>
           </div>
         )}
 
+        <div className="erp-kpis">
+          <div className="erp-kpi">
+            <span>Total Orders</span>
+            <strong>{summary.totalOrders}</strong>
+          </div>
+          <div className="erp-kpi">
+            <span>Active Orders</span>
+            <strong>{summary.activeOrders}</strong>
+          </div>
+          <div className="erp-kpi">
+            <span>Catalogue Stock</span>
+            <strong>
+              {summary.inStock}/{summary.totalProducts}
+            </strong>
+          </div>
+          <div className="erp-kpi is-gold">
+            <span>Gross Value</span>
+            <strong>{formatINR(summary.revenue)}</strong>
+          </div>
+        </div>
+
         {view === "overview" && (
-          <>
-            <div className="adm-kpis">
-              <div className="adm-kpi">
-                <span>Orders</span>
-                <strong>{summary.totalOrders}</strong>
-              </div>
-              <div className="adm-kpi">
-                <span>Active</span>
-                <strong>{summary.activeOrders}</strong>
-              </div>
-              <div className="adm-kpi">
-                <span>In Stock</span>
-                <strong>
-                  {summary.inStock}/{summary.totalProducts}
-                </strong>
-              </div>
-              <div className="adm-kpi is-gold">
-                <span>Revenue</span>
-                <strong>₹{summary.revenue}</strong>
-              </div>
-            </div>
-
-            <div className="adm-two-cards">
-              <div className="adm-card">
-                <span className="adm-tag">SINGLE CATALOGUE</span>
-                <h2>Add Single T-Shirt</h2>
-                <p>
-                  Add single pieces for MEN, WOMEN, or OVERSIZED with multiple
-                  photos and stock.
-                </p>
-                <button
-                  type="button"
-                  className="btn-primary"
-                  onClick={() => {
-                    setCatalogueAddMode("SINGLE");
-                    setView("catalogue");
-                  }}
-                >
-                  Single Catalogue →
-                </button>
-              </div>
-
-              <div className="adm-card">
-                <span className="adm-tag">COMBO PACK</span>
-                <h2>Add Combo Pack</h2>
-                <p>
-                  Configure combo pieces, bulk slabs, colours, sizes, logo
-                  positions, logo/text options &amp; multiple photos.
-                </p>
-                <button
-                  type="button"
-                  className="btn-primary"
-                  onClick={() => {
-                    setCatalogueAddMode("COMBO");
-                    setView("catalogue");
-                  }}
-                >
-                  Combo Packs →
+          <div className="erp-grid-2">
+            <div className="erp-card erp-stack">
+              <div style={{ fontWeight: 700, fontSize: "14px" }}>Orders &amp; COD Dispatch</div>
+              <p className="erp-sub" style={{ margin: 0 }}>
+                Create COD/Prepaid orders, generate Shiprocket shipments, and inspect live AWB tracking.
+              </p>
+              <div>
+                <button type="button" className="erp-btn erp-btn-primary" onClick={() => setView("orders")}>
+                  Open Orders →
                 </button>
               </div>
             </div>
-          </>
+
+            <div className="erp-card erp-stack">
+              <div style={{ fontWeight: 700, fontSize: "14px" }}>Single &amp; Combo Catalogue</div>
+              <p className="erp-sub" style={{ margin: 0 }}>
+                Manage single tees, bulk slab rates, sizes, colours, and product photos.
+              </p>
+              <div>
+                <button type="button" className="erp-btn erp-btn-primary" onClick={() => setView("catalogue")}>
+                  Open Catalogue →
+                </button>
+              </div>
+            </div>
+          </div>
         )}
 
         {view === "catalogue" && (
-          <div className="adm-stack">
-            <div className="adm-chips">
+          <div className="erp-stack">
+            <div className="erp-chips">
               {[
                 { key: "BOTH", label: "Both Forms" },
-                { key: "SINGLE", label: `Single Catalogue (${singleItems.length})` },
-                { key: "COMBO", label: `Combo Packs (${comboItems.length})` },
+                { key: "SINGLE", label: `Single (${singleItems.length})` },
+                { key: "COMBO", label: `Combos (${comboItems.length})` },
               ].map((m) => (
                 <button
                   key={m.key}
                   type="button"
-                  className={`adm-chip ${catalogueAddMode === m.key ? "is-active" : ""}`}
+                  className={`erp-chip ${catalogueAddMode === m.key ? "is-active" : ""}`}
                   onClick={() => setCatalogueAddMode(m.key)}
                 >
                   {m.label}
@@ -1819,91 +1848,54 @@ function AdminPage({ onGoHome }) {
               ))}
             </div>
 
-            <div className="adm-two-cards">
+            <div className="erp-grid-2">
               {(catalogueAddMode === "BOTH" || catalogueAddMode === "SINGLE") && (
-                <form
-                  className="adm-card adm-stack"
-                  onSubmit={handleAddSingleProduct}
-                  style={{ minWidth: 0, boxSizing: "border-box" }}
-                >
-                  <div>
-                    <span className="adm-tag">SINGLE ITEM</span>
-                    <h2>Add Single Catalogue Tee</h2>
-                  </div>
-
-                  <label className="adm-field" style={{ minWidth: 0 }}>
-                    <span>Single T-Shirt Title</span>
+                <form className="erp-card erp-stack" onSubmit={handleAddSingleProduct}>
+                  <div style={{ fontWeight: 700, fontSize: "14px" }}>Add Single Tee</div>
+                  <label style={{ display: "flex", flexDirection: "column", gap: "4px", fontSize: "12px", fontWeight: 600 }}>
+                    <span>Title</span>
                     <input
                       value={singleForm.name}
-                      onChange={(e) =>
-                        setSingleForm((p) => ({ ...p, name: e.target.value }))
-                      }
+                      onChange={(e) => setSingleForm((p) => ({ ...p, name: e.target.value }))}
                       placeholder="e.g. Classic Crew Tee"
                       required
-                      style={{ width: "100%", boxSizing: "border-box" }}
+                      style={{ height: "32px", padding: "0 9px", borderRadius: "6px", border: "1px solid #cbd5e1" }}
                     />
                   </label>
 
-                  <div style={formGrid2Style}>
-                    <label className="adm-field" style={{ minWidth: 0 }}>
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(120px, 1fr))", gap: "8px" }}>
+                    <label style={{ display: "flex", flexDirection: "column", gap: "4px", fontSize: "12px", fontWeight: 600 }}>
                       <span>Category</span>
                       <select
                         value={singleForm.category}
-                        onChange={(e) =>
-                          setSingleForm((p) => ({
-                            ...p,
-                            category: e.target.value,
-                          }))
-                        }
-                        style={{ width: "100%", boxSizing: "border-box" }}
+                        onChange={(e) => setSingleForm((p) => ({ ...p, category: e.target.value }))}
+                        style={{ height: "32px", padding: "0 8px", borderRadius: "6px", border: "1px solid #cbd5e1" }}
                       >
                         <option value="MEN">MEN</option>
                         <option value="WOMEN">WOMEN</option>
                         <option value="OVERSIZED">OVERSIZED</option>
                       </select>
                     </label>
-
-                    <label className="adm-field" style={{ minWidth: 0 }}>
-                      <span>Single Price (₹)</span>
+                    <label style={{ display: "flex", flexDirection: "column", gap: "4px", fontSize: "12px", fontWeight: 600 }}>
+                      <span>Price (₹)</span>
                       <input
                         type="number"
                         min="1"
                         value={singleForm.price}
-                        onChange={(e) =>
-                          setSingleForm((p) => ({ ...p, price: e.target.value }))
-                        }
+                        onChange={(e) => setSingleForm((p) => ({ ...p, price: e.target.value }))}
                         placeholder="599"
                         required
-                        style={{ width: "100%", boxSizing: "border-box" }}
+                        style={{ height: "32px", padding: "0 9px", borderRadius: "6px", border: "1px solid #cbd5e1" }}
                       />
                     </label>
-                  </div>
-
-                  <div style={formGrid2Style}>
-                    <label className="adm-field" style={{ minWidth: 0 }}>
-                      <span>MRP (₹ Optional)</span>
-                      <input
-                        type="number"
-                        min="1"
-                        value={singleForm.mrp}
-                        onChange={(e) =>
-                          setSingleForm((p) => ({ ...p, mrp: e.target.value }))
-                        }
-                        placeholder="799"
-                        style={{ width: "100%", boxSizing: "border-box" }}
-                      />
-                    </label>
-
-                    <label className="adm-field" style={{ minWidth: 0 }}>
-                      <span>Stock (Units)</span>
+                    <label style={{ display: "flex", flexDirection: "column", gap: "4px", fontSize: "12px", fontWeight: 600 }}>
+                      <span>Stock</span>
                       <input
                         type="number"
                         min="0"
                         value={singleForm.stock}
-                        onChange={(e) =>
-                          setSingleForm((p) => ({ ...p, stock: e.target.value }))
-                        }
-                        style={{ width: "100%", boxSizing: "border-box" }}
+                        onChange={(e) => setSingleForm((p) => ({ ...p, stock: e.target.value }))}
+                        style={{ height: "32px", padding: "0 9px", borderRadius: "6px", border: "1px solid #cbd5e1" }}
                       />
                     </label>
                   </div>
@@ -1911,444 +1903,141 @@ function AdminPage({ onGoHome }) {
                   <PhotoGalleryPicker
                     inputRef={singleImageRef}
                     images={singleForm.images}
-                    onFilesSelected={(files) =>
-                      appendFilesToForm(files, setSingleForm)
-                    }
-                    onRemoveAt={(idx) =>
-                      removeDraftPhotoFromForm(setSingleForm, idx)
-                    }
+                    onFilesSelected={(files) => appendFilesToForm(files, setSingleForm)}
+                    onRemoveAt={(idx) => removeDraftPhotoFromForm(setSingleForm, idx)}
                     onClearAll={() => {
                       setSingleForm((p) => ({ ...p, images: [] }));
-                      if (singleImageRef.current)
-                        singleImageRef.current.value = "";
+                      if (singleImageRef.current) singleImageRef.current.value = "";
                     }}
                   />
 
-                  <label className="adm-field" style={{ minWidth: 0 }}>
-                    <span>Fabric / Specs</span>
-                    <textarea
-                      rows={2}
-                      value={singleForm.description}
-                      onChange={(e) =>
-                        setSingleForm((p) => ({
-                          ...p,
-                          description: e.target.value,
-                        }))
-                      }
-                      placeholder="240 GSM combed cotton · Single piece"
-                      style={{ width: "100%", boxSizing: "border-box" }}
-                    />
-                  </label>
-
-                  <button type="submit" className="btn-primary">
-                    + Add Single Catalogue Item
+                  <button type="submit" className="erp-btn erp-btn-primary">
+                    + Save Single Item
                   </button>
                 </form>
               )}
 
               {(catalogueAddMode === "BOTH" || catalogueAddMode === "COMBO") && (
-                <form
-                  className="adm-card adm-stack"
-                  onSubmit={handleAddComboPack}
-                  style={{ minWidth: 0, boxSizing: "border-box" }}
-                >
-                  <div>
-                    <span className="adm-tag">COMBO CUSTOMIZER SETUP</span>
-                    <h2>Add Combo Pack</h2>
-                  </div>
-
-                  <label className="adm-field" style={{ minWidth: 0 }}>
-                    <span>Combo Pack Title</span>
+                <form className="erp-card erp-stack" onSubmit={handleAddComboPack}>
+                  <div style={{ fontWeight: 700, fontSize: "14px" }}>Add Combo Pack</div>
+                  <label style={{ display: "flex", flexDirection: "column", gap: "4px", fontSize: "12px", fontWeight: 600 }}>
+                    <span>Combo Title</span>
                     <input
                       value={comboForm.name}
-                      onChange={(e) =>
-                        setComboForm((p) => ({ ...p, name: e.target.value }))
-                      }
-                      placeholder="e.g. Customized Polo T-Shirts Combo"
+                      onChange={(e) => setComboForm((p) => ({ ...p, name: e.target.value }))}
+                      placeholder="e.g. Polo Combo Pack"
                       required
-                      style={{ width: "100%", boxSizing: "border-box" }}
+                      style={{ height: "32px", padding: "0 9px", borderRadius: "6px", border: "1px solid #cbd5e1" }}
                     />
                   </label>
 
-                  <label className="adm-field" style={{ minWidth: 0 }}>
-                    <span>Combo Subtitle / Tagline (shown below mockup)</span>
-                    <input
-                      value={comboForm.description}
-                      onChange={(e) =>
-                        setComboForm((p) => ({
-                          ...p,
-                          description: e.target.value,
-                        }))
-                      }
-                      placeholder="Combo Pack · Team & Logo Print"
-                      style={{ width: "100%", boxSizing: "border-box" }}
-                    />
-                  </label>
-
-                  <div style={formGrid3Style}>
-                    <label className="adm-field" style={{ minWidth: 0 }}>
-                      <span>Min Pieces (Min 2 pcs)</span>
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(110px, 1fr))", gap: "8px" }}>
+                    <label style={{ display: "flex", flexDirection: "column", gap: "4px", fontSize: "12px", fontWeight: 600 }}>
+                      <span>Min Pcs</span>
                       <input
                         type="number"
                         min="2"
                         value={comboForm.min_pcs}
                         onChange={(e) => handleComboMinPcsChange(e.target.value)}
-                        style={{ width: "100%", boxSizing: "border-box" }}
+                        style={{ height: "32px", padding: "0 9px", borderRadius: "6px", border: "1px solid #cbd5e1" }}
                       />
                     </label>
-
-                    <label className="adm-field" style={{ minWidth: 0 }}>
-                      <span>Pack Label</span>
-                      <input
-                        value={comboForm.pack_label}
-                        onChange={(e) =>
-                          setComboForm((p) => ({
-                            ...p,
-                            pack_label: e.target.value,
-                          }))
-                        }
-                        placeholder="for 2 pcs"
-                        style={{ width: "100%", boxSizing: "border-box" }}
-                      />
-                    </label>
-
-                    <label className="adm-field" style={{ minWidth: 0 }}>
-                      <span>Combo Stock (Packs)</span>
-                      <input
-                        type="number"
-                        min="0"
-                        value={comboForm.stock}
-                        onChange={(e) =>
-                          setComboForm((p) => ({ ...p, stock: e.target.value }))
-                        }
-                        style={{ width: "100%", boxSizing: "border-box" }}
-                      />
-                    </label>
-                  </div>
-
-                  <div style={formGrid2Style}>
-                    <label className="adm-field" style={{ minWidth: 0 }}>
-                      <span>Base Combo Total (₹)</span>
+                    <label style={{ display: "flex", flexDirection: "column", gap: "4px", fontSize: "12px", fontWeight: 600 }}>
+                      <span>Total (₹)</span>
                       <input
                         type="number"
                         min="1"
                         value={comboForm.price}
-                        onChange={(e) =>
-                          handleComboTotalPriceChange(e.target.value)
-                        }
-                        placeholder="1522"
+                        onChange={(e) => handleComboTotalPriceChange(e.target.value)}
                         required
-                        style={{ width: "100%", boxSizing: "border-box" }}
+                        style={{ height: "32px", padding: "0 9px", borderRadius: "6px", border: "1px solid #cbd5e1" }}
                       />
                     </label>
-
-                    <label className="adm-field" style={{ minWidth: 0 }}>
-                      <span>MRP (₹ Optional)</span>
+                    <label style={{ display: "flex", flexDirection: "column", gap: "4px", fontSize: "12px", fontWeight: 600 }}>
+                      <span>Stock</span>
                       <input
                         type="number"
-                        min="1"
-                        value={comboForm.mrp}
-                        onChange={(e) =>
-                          setComboForm((p) => ({ ...p, mrp: e.target.value }))
-                        }
-                        placeholder="1620"
-                        style={{ width: "100%", boxSizing: "border-box" }}
+                        min="0"
+                        value={comboForm.stock}
+                        onChange={(e) => setComboForm((p) => ({ ...p, stock: e.target.value }))}
+                        style={{ height: "32px", padding: "0 9px", borderRadius: "6px", border: "1px solid #cbd5e1" }}
                       />
                     </label>
                   </div>
 
-                  <div className="adm-field" style={{ minWidth: 0 }}>
-                    <div
-                      style={{
-                        display: "flex",
-                        justifyContent: "space-between",
-                        alignItems: "center",
-                        gap: "8px",
-                      }}
-                    >
-                      <span>Bulk Slab Rates (Calculated from User Input)</span>
-                      <button
-                        type="button"
-                        onClick={handleResetAutoSlabs}
-                        style={{
-                          padding: "3px 8px",
-                          fontSize: "11px",
-                          borderRadius: "6px",
-                          border: "1px solid #d6cbb7",
-                          background: "#faf6ee",
-                          cursor: "pointer",
-                        }}
-                      >
-                        ↻ Auto-Recalc
-                      </button>
-                    </div>
-
-                    <div
-                      style={{
-                        display: "grid",
-                        gridTemplateColumns: "repeat(auto-fit, minmax(125px, 1fr))",
-                        gap: "8px",
-                        marginTop: "6px",
-                      }}
-                    >
-                      {comboForm.bulk_slabs.map((slab, idx) => (
-                        <div
-                          key={slab.label}
-                          style={{
-                            border: "1px solid #dfd5c3",
-                            borderRadius: "8px",
-                            padding: "8px",
-                            background: "#faf6ee",
-                            display: "flex",
-                            flexDirection: "column",
-                            gap: "5px",
-                          }}
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: "5px" }}>
+                    {ALL_COLORS.slice(0, 6).map((col) => {
+                      const active = comboForm.colors.includes(col);
+                      return (
+                        <button
+                          key={col}
+                          type="button"
+                          onClick={() => toggleArrayValue("colors", col)}
+                          className={`erp-chip ${active ? "is-active" : ""}`}
                         >
-                          <strong style={{ fontSize: "12px" }}>{slab.label}</strong>
-
-                          <label style={{ fontSize: "11px", color: "#6e655a" }}>
-                            Rate (₹/pc)
-                            <input
-                              type="number"
-                              min="1"
-                              value={slab.rate}
-                              onChange={(e) =>
-                                handleSlabRateChange(idx, e.target.value)
-                              }
-                              style={{
-                                width: "100%",
-                                boxSizing: "border-box",
-                                padding: "4px 6px",
-                                fontSize: "12px",
-                                marginTop: "2px",
-                              }}
-                            />
-                          </label>
-
-                          {idx > 0 && (
-                            <label style={{ fontSize: "11px", color: "#6e655a" }}>
-                              Off (%)
-                              <input
-                                type="number"
-                                min="0"
-                                max="99"
-                                value={slab.discountPct}
-                                onChange={(e) =>
-                                  handleSlabDiscountChange(idx, e.target.value)
-                                }
-                                style={{
-                                  width: "100%",
-                                  boxSizing: "border-box",
-                                  padding: "4px 6px",
-                                  fontSize: "12px",
-                                  marginTop: "2px",
-                                }}
-                              />
-                            </label>
-                          )}
-
-                          <small style={{ fontSize: "11px", color: "#6e655a" }}>
-                            {slab.manual ? "Custom rate" : slab.discountText}
-                          </small>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div className="adm-field" style={{ minWidth: 0 }}>
-                    <span>Select Colours ({comboForm.colors.length})</span>
-                    <div
-                      style={{
-                        display: "flex",
-                        flexWrap: "wrap",
-                        gap: "6px",
-                        marginTop: "6px",
-                      }}
-                    >
-                      {ALL_COLORS.map((col) => {
-                        const active = comboForm.colors.includes(col);
-                        return (
-                          <button
-                            key={col}
-                            type="button"
-                            onClick={() => toggleArrayValue("colors", col)}
-                            style={chipToggleStyle(active)}
-                          >
-                            {col}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  <div className="adm-field" style={{ minWidth: 0 }}>
-                    <span>Size Distribution Sizes ({comboForm.sizes.length})</span>
-                    <div
-                      style={{
-                        display: "flex",
-                        flexWrap: "wrap",
-                        gap: "6px",
-                        marginTop: "6px",
-                      }}
-                    >
-                      {ALL_SIZES.map((sz) => {
-                        const active = comboForm.sizes.includes(sz);
-                        return (
-                          <button
-                            key={sz}
-                            type="button"
-                            onClick={() => toggleArrayValue("sizes", sz)}
-                            style={chipToggleStyle(active)}
-                          >
-                            {sz}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  <div className="adm-field" style={{ minWidth: 0 }}>
-                    <span>
-                      Logo Positions ({comboForm.logo_positions.length})
-                    </span>
-                    <div
-                      style={{
-                        display: "flex",
-                        flexWrap: "wrap",
-                        gap: "6px",
-                        marginTop: "6px",
-                      }}
-                    >
-                      {ALL_LOGO_POSITIONS.map((pos) => {
-                        const active = comboForm.logo_positions.includes(pos);
-                        return (
-                          <button
-                            key={pos}
-                            type="button"
-                            onClick={() =>
-                              toggleArrayValue("logo_positions", pos)
-                            }
-                            style={chipToggleStyle(active)}
-                          >
-                            {pos}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  <div
-                    style={{
-                      display: "flex",
-                      flexWrap: "wrap",
-                      gap: "14px",
-                      padding: "8px 10px",
-                      borderRadius: "8px",
-                      background: "#faf6ee",
-                      border: "1px solid #e7decb",
-                      fontSize: "12.5px",
-                    }}
-                  >
-                    <label style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-                      <input
-                        type="checkbox"
-                        checked={Boolean(comboForm.allow_logo_upload)}
-                        onChange={(e) =>
-                          setComboForm((p) => ({
-                            ...p,
-                            allow_logo_upload: e.target.checked,
-                          }))
-                        }
-                      />
-                      Upload Logo / Design
-                    </label>
-                    <label style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-                      <input
-                        type="checkbox"
-                        checked={Boolean(comboForm.allow_custom_text)}
-                        onChange={(e) =>
-                          setComboForm((p) => ({
-                            ...p,
-                            allow_custom_text: e.target.checked,
-                          }))
-                        }
-                      />
-                      Optional Text &amp; Colour
-                    </label>
-                    <label style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-                      <input
-                        type="checkbox"
-                        checked={Boolean(comboForm.allow_print_notes)}
-                        onChange={(e) =>
-                          setComboForm((p) => ({
-                            ...p,
-                            allow_print_notes: e.target.checked,
-                          }))
-                        }
-                      />
-                      Printing / Logo Notes
-                    </label>
+                          {col}
+                        </button>
+                      );
+                    })}
+                    <button type="button" onClick={handleResetAutoSlabs} className="erp-btn erp-btn-sm">
+                      ↻ Slabs
+                    </button>
                   </div>
 
                   <PhotoGalleryPicker
                     inputRef={comboImageRef}
                     images={comboForm.images}
-                    onFilesSelected={(files) =>
-                      appendFilesToForm(files, setComboForm)
-                    }
-                    onRemoveAt={(idx) =>
-                      removeDraftPhotoFromForm(setComboForm, idx)
-                    }
+                    onFilesSelected={(files) => appendFilesToForm(files, setComboForm)}
+                    onRemoveAt={(idx) => removeDraftPhotoFromForm(setComboForm, idx)}
                     onClearAll={() => {
                       setComboForm((p) => ({ ...p, images: [] }));
-                      if (comboImageRef.current)
-                        comboImageRef.current.value = "";
+                      if (comboImageRef.current) comboImageRef.current.value = "";
                     }}
                   />
 
-                  <button type="submit" className="btn-primary">
-                    + Add Combo Pack
+                  <button type="submit" className="erp-btn erp-btn-primary">
+                    + Save Combo Pack
                   </button>
                 </form>
               )}
             </div>
 
-            <div className="adm-two-cards">
-              <div className="adm-card adm-stack">
-                <h2>Single Catalogue Items ({singleItems.length})</h2>
+            <div className="erp-grid-2">
+              <div className="erp-card erp-stack">
+                <div style={{ fontWeight: 700, fontSize: "13px" }}>Single Items ({singleItems.length})</div>
                 {singleItems.length === 0 ? (
-                  <p className="adm-muted">No single catalogue items yet.</p>
+                  <div className="erp-sub">No single items yet.</div>
                 ) : (
                   singleItems.map((prod, idx) => {
                     const pid = prod.id ?? prod._id ?? `s-${idx}`;
-                    const stock = Number(prod.stock || 0);
                     const imgs = normalizeImages(prod);
                     return (
-                      <div className="adm-list-row" key={pid}>
-                        <div className="adm-item-info">
-                          {imgs.length > 0 ? (
-                            <img
-                              src={imgs[0]}
-                              alt={prod.name}
-                              className="adm-thumb"
-                            />
+                      <div
+                        key={pid}
+                        style={{
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "space-between",
+                          gap: "8px",
+                          padding: "7px 9px",
+                          border: "1px solid #e2e8f0",
+                          borderRadius: "7px",
+                        }}
+                      >
+                        <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                          {imgs[0] ? (
+                            <img src={imgs[0]} alt={prod.name} className="erp-thumb" />
                           ) : (
-                            <div className="adm-thumb is-badge">TEE</div>
+                            <div className="erp-thumb-badge">TEE</div>
                           )}
                           <div>
-                            <strong>{prod.name}</strong>
-                            <small>
-                              {prod.category} · ₹{prod.price} ·{" "}
-                              {imgs.length > 0 ? `${imgs.length} photo(s) · ` : ""}
-                              {stock > 0 ? `${stock} in stock` : "Out of stock"}
-                            </small>
+                            <div style={{ fontWeight: 600 }}>{prod.name}</div>
+                            <div className="erp-sub">
+                              {prod.category} · {formatINR(prod.price)} · Stock: {prod.stock ?? 0}
+                            </div>
                           </div>
                         </div>
-                        <button
-                          type="button"
-                          className="adm-del"
-                          onClick={() => handleDeleteProduct(pid)}
-                        >
+                        <button type="button" className="erp-btn erp-btn-sm" onClick={() => handleDeleteProduct(pid)}>
                           Delete
                         </button>
                       </div>
@@ -2357,47 +2046,41 @@ function AdminPage({ onGoHome }) {
                 )}
               </div>
 
-              <div className="adm-card adm-stack">
-                <h2>Combo Packs ({comboItems.length})</h2>
+              <div className="erp-card erp-stack">
+                <div style={{ fontWeight: 700, fontSize: "13px" }}>Combo Packs ({comboItems.length})</div>
                 {comboItems.length === 0 ? (
-                  <p className="adm-muted">No combo packs yet.</p>
+                  <div className="erp-sub">No combo packs yet.</div>
                 ) : (
                   comboItems.map((prod, idx) => {
                     const pid = prod.id ?? prod._id ?? `c-${idx}`;
-                    const stock = Number(prod.stock || 0);
                     const imgs = normalizeImages(prod);
-                    const label =
-                      prod.pack_label ||
-                      (prod.pack_qty > 1 ? `for ${prod.pack_qty} pcs` : "");
                     return (
-                      <div className="adm-list-row" key={pid}>
-                        <div className="adm-item-info">
-                          {imgs.length > 0 ? (
-                            <img
-                              src={imgs[0]}
-                              alt={prod.name}
-                              className="adm-thumb"
-                            />
+                      <div
+                        key={pid}
+                        style={{
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "space-between",
+                          gap: "8px",
+                          padding: "7px 9px",
+                          border: "1px solid #e2e8f0",
+                          borderRadius: "7px",
+                        }}
+                      >
+                        <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                          {imgs[0] ? (
+                            <img src={imgs[0]} alt={prod.name} className="erp-thumb" />
                           ) : (
-                            <div className="adm-thumb is-badge">COMBO</div>
+                            <div className="erp-thumb-badge">COMBO</div>
                           )}
                           <div>
-                            <strong>{prod.name}</strong>
-                            <small>
-                              COMBO · ₹{prod.price}{" "}
-                              {label ? `(${label})` : ""} ·{" "}
-                              {prod.colors?.length || 0} colours ·{" "}
-                              {prod.logo_positions?.length || 0} positions ·{" "}
-                              {imgs.length > 0 ? `${imgs.length} photo(s) · ` : ""}
-                              {stock > 0 ? `${stock} packs` : "Out of stock"}
-                            </small>
+                            <div style={{ fontWeight: 600 }}>{prod.name}</div>
+                            <div className="erp-sub">
+                              COMBO · {formatINR(prod.price)} · Stock: {prod.stock ?? 0}
+                            </div>
                           </div>
                         </div>
-                        <button
-                          type="button"
-                          className="adm-del"
-                          onClick={() => handleDeleteProduct(pid)}
-                        >
+                        <button type="button" className="erp-btn erp-btn-sm" onClick={() => handleDeleteProduct(pid)}>
                           Delete
                         </button>
                       </div>
@@ -2410,163 +2093,90 @@ function AdminPage({ onGoHome }) {
         )}
 
         {view === "orders" && (
-          <div className="adm-card adm-stack">
-            <div className="adm-card-header">
-              <h2>Orders</h2>
-              <button
-                type="button"
-                className="btn-primary"
-                onClick={() => setShowAddOrder((v) => !v)}
-              >
-                {showAddOrder ? "Close" : "+ New Order"}
-              </button>
-            </div>
-
+          <div className="erp-card erp-stack">
             {showAddOrder && (
-              <form className="adm-drawer adm-stack" onSubmit={handleCreateOrder}>
-                <div style={formGrid2Style}>
-                  <label className="adm-field">
-                    <span>Customer Name</span>
-                    <input
-                      value={orderForm.customerName}
-                      onChange={(e) =>
-                        setOrderForm((o) => ({
-                          ...o,
-                          customerName: e.target.value,
-                        }))
-                      }
-                      placeholder="Customer name"
-                      required
-                    />
-                  </label>
-                  <label className="adm-field">
-                    <span>Mobile</span>
-                    <input
-                      value={orderForm.customerContact}
-                      onChange={(e) =>
-                        setOrderForm((o) => ({
-                          ...o,
-                          customerContact: e.target.value,
-                        }))
-                      }
-                      placeholder="10-digit number"
-                      maxLength={10}
-                    />
-                  </label>
+              <form
+                onSubmit={handleCreateOrder}
+                className="erp-stack"
+                style={{
+                  background: "#f8fafc",
+                  border: "1px solid #cbd5e1",
+                  borderRadius: "8px",
+                  padding: "12px",
+                }}
+              >
+                <div style={{ fontWeight: 700, fontSize: "13px" }}>Create Manual Order</div>
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: "8px" }}>
+                  <input
+                    value={orderForm.customerName}
+                    onChange={(e) => setOrderForm((o) => ({ ...o, customerName: e.target.value }))}
+                    placeholder="Customer name"
+                    required
+                    style={{ height: "32px", padding: "0 9px", borderRadius: "6px", border: "1px solid #cbd5e1" }}
+                  />
+                  <input
+                    value={orderForm.customerContact}
+                    onChange={(e) => setOrderForm((o) => ({ ...o, customerContact: e.target.value }))}
+                    placeholder="10-digit mobile"
+                    maxLength={10}
+                    style={{ height: "32px", padding: "0 9px", borderRadius: "6px", border: "1px solid #cbd5e1" }}
+                  />
+                  <input
+                    value={orderForm.deliveryAddress}
+                    onChange={(e) => setOrderForm((o) => ({ ...o, deliveryAddress: e.target.value }))}
+                    placeholder="Delivery address & pin"
+                    style={{ height: "32px", padding: "0 9px", borderRadius: "6px", border: "1px solid #cbd5e1" }}
+                  />
+                  <input
+                    type="number"
+                    min="1"
+                    value={orderForm.amount}
+                    onChange={(e) => setOrderForm((o) => ({ ...o, amount: e.target.value }))}
+                    placeholder="Amount ₹"
+                    required
+                    style={{ height: "32px", padding: "0 9px", borderRadius: "6px", border: "1px solid #cbd5e1" }}
+                  />
+                  <select
+                    value={orderForm.paymentMethod}
+                    onChange={(e) => setOrderForm((o) => ({ ...o, paymentMethod: e.target.value }))}
+                    style={{ height: "32px", padding: "0 8px", borderRadius: "6px", border: "1px solid #cbd5e1" }}
+                  >
+                    <option value="COD">COD</option>
+                    <option value="Prepaid">Prepaid</option>
+                  </select>
                 </div>
-
-                <div style={formGrid2Style}>
-                  <label className="adm-field">
-                    <span>Email</span>
-                    <input
-                      type="email"
-                      value={orderForm.customerEmail}
-                      onChange={(e) =>
-                        setOrderForm((o) => ({
-                          ...o,
-                          customerEmail: e.target.value,
-                        }))
-                      }
-                      placeholder="customer@example.com"
-                    />
-                  </label>
-                  <label className="adm-field">
-                    <span>Address</span>
-                    <input
-                      value={orderForm.deliveryAddress}
-                      onChange={(e) =>
-                        setOrderForm((o) => ({
-                          ...o,
-                          deliveryAddress: e.target.value,
-                        }))
-                      }
-                      placeholder="Full delivery address"
-                    />
-                  </label>
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: "8px" }}>
+                  <input
+                    value={orderForm.itemName}
+                    onChange={(e) => setOrderForm((o) => ({ ...o, itemName: e.target.value }))}
+                    placeholder="Item description"
+                    required
+                    style={{ height: "32px", padding: "0 9px", borderRadius: "6px", border: "1px solid #cbd5e1" }}
+                  />
+                  <input
+                    type="file"
+                    ref={orderImageRef}
+                    accept="image/png,image/jpeg,image/webp"
+                    onChange={(e) =>
+                      readFileAsDataUrl(e.target.files?.[0], (url) =>
+                        setOrderForm((o) => ({ ...o, image: url }))
+                      )
+                    }
+                  />
+                  <button type="submit" className="erp-btn erp-btn-primary">
+                    Save Order
+                  </button>
                 </div>
-
-                <div style={formGrid3Style}>
-                  <label className="adm-field">
-                    <span>Item</span>
-                    <input
-                      value={orderForm.itemName}
-                      onChange={(e) =>
-                        setOrderForm((o) => ({ ...o, itemName: e.target.value }))
-                      }
-                      required
-                    />
-                  </label>
-                  <label className="adm-field">
-                    <span>Amount (₹)</span>
-                    <input
-                      type="number"
-                      min="1"
-                      value={orderForm.amount}
-                      onChange={(e) =>
-                        setOrderForm((o) => ({ ...o, amount: e.target.value }))
-                      }
-                      required
-                    />
-                  </label>
-                  <label className="adm-field">
-                    <span>Status</span>
-                    <select
-                      value={orderForm.status}
-                      onChange={(e) =>
-                        setOrderForm((o) => ({ ...o, status: e.target.value }))
-                      }
-                    >
-                      {STATUSES.map((s) => (
-                        <option key={s} value={s}>
-                          {s}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                </div>
-
-                <div style={formGrid2Style}>
-                  <label className="adm-field">
-                    <span>Design Name / Placement</span>
-                    <input
-                      value={orderForm.designName}
-                      onChange={(e) =>
-                        setOrderForm((o) => ({
-                          ...o,
-                          designName: e.target.value,
-                        }))
-                      }
-                      placeholder="e.g. crest.png"
-                    />
-                  </label>
-                  <label className="adm-field">
-                    <span>Design Image</span>
-                    <input
-                      ref={orderImageRef}
-                      type="file"
-                      accept="image/png,image/jpeg,image/webp"
-                      onChange={(e) =>
-                        readFileAsDataUrl(e.target.files?.[0], (url) =>
-                          setOrderForm((o) => ({ ...o, image: url }))
-                        )
-                      }
-                    />
-                  </label>
-                </div>
-
-                <button type="submit" className="btn-primary">
-                  Save Order
-                </button>
               </form>
             )}
 
-            <div className="adm-toolbar">
-              <div className="adm-chips">
+            <div className="erp-toolbar">
+              <div className="erp-chips">
                 {["ALL", ...STATUSES].map((st) => (
                   <button
                     key={st}
                     type="button"
-                    className={`adm-chip ${statusFilter === st ? "is-active" : ""}`}
+                    className={`erp-chip ${statusFilter === st ? "is-active" : ""}`}
                     onClick={() => setStatusFilter(st)}
                   >
                     {st}
@@ -2575,206 +2185,203 @@ function AdminPage({ onGoHome }) {
               </div>
               <input
                 type="search"
-                className="adm-search"
+                className="erp-search"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search ID, SR ID, AWB, name, phone, email..."
+                placeholder="Search Order ID, SR ID, AWB, name, phone..."
               />
             </div>
 
             {visibleOrders.length === 0 ? (
-              <p className="adm-muted">No matching orders.</p>
+              <div className="erp-sub">No matching orders.</div>
             ) : (
               visibleOrders.map((order, idx) => {
                 const oid = order.id ?? order.order_id ?? `ORD-${idx + 1}`;
                 const st = order.status || "Pending";
+                const payMethod = getPaymentMethodLabel(order);
                 const items = Array.isArray(order.items) ? order.items : [];
                 const cust = getCustomerInfo(order);
                 const hasShipment = Boolean(
-                  order.shiprocket_order_id ||
-                    order.shipment_id ||
-                    order.awb_code
+                  order.shiprocket_order_id || order.shipment_id || order.awb_code
                 );
+                const trackState = trackingByOrder[oid];
 
                 return (
-                  <article className="adm-order" key={oid}>
-                    <div className="adm-order-top">
-                      <div style={{ flex: 1, minWidth: "240px" }}>
-                        <div className="adm-row">
-                          <span className="adm-oid">#{oid}</span>
-                          <span className={`adm-pill ${statusClass(st)}`}>
-                            {st}
+                  <article className="erp-order-card" key={oid}>
+                    <div className="erp-order-head">
+                      <div style={{ flex: 1, minWidth: "250px" }}>
+                        <div className="erp-order-meta">
+                          <span className="erp-oid">#{oid}</span>
+                          <span className={`erp-pill ${statusClass(st)}`}>{st}</span>
+                          <span
+                            className={`erp-pay-badge ${
+                              payMethod === "COD" ? "erp-pay-cod" : "erp-pay-prepaid"
+                            }`}
+                          >
+                            {payMethod}
                           </span>
                           {order.payment_id && (
-                            <small style={{ color: "#6e655a" }}>
-                              Ref: {order.payment_id}
-                            </small>
+                            <span className="erp-sub">Ref: {order.payment_id}</span>
                           )}
                         </div>
 
-                        <h3 style={{ marginTop: "6px" }}>{cust.name}</h3>
-
-                        <div
-                          style={{
-                            marginTop: "6px",
-                            padding: "8px 12px",
-                            borderRadius: "6px",
-                            background: "#faf6ee",
-                            border: "1px solid #e7decb",
-                            fontSize: "12.5px",
-                            lineHeight: 1.55,
-                            color: "#2c2620",
-                          }}
-                        >
-                          <div>
-                            <strong>Mobile:</strong> {cust.contact || "—"}
-                            {"  ·  "}
-                            <strong>Email:</strong> {cust.email || "—"}
-                          </div>
-                          <div>
-                            <strong>Address:</strong> {cust.address || "—"}
-                          </div>
+                        <div style={{ fontSize: "14px", fontWeight: 700, marginTop: "4px" }}>
+                          {cust.name}
                         </div>
 
-                        <div
-                          style={{
-                            marginTop: "8px",
-                            padding: "8px 12px",
-                            borderRadius: "6px",
-                            background: hasShipment ? "#f4f8f2" : "#fffaf2",
-                            border: hasShipment
-                              ? "1px solid #c9dec2"
-                              : "1px solid #e7decb",
-                            fontSize: "12px",
-                            lineHeight: 1.55,
-                            color: "#2c2620",
-                          }}
-                        >
-                          <div
-                            style={{
-                              fontWeight: 700,
-                              fontSize: "11px",
-                              letterSpacing: "0.06em",
-                              textTransform: "uppercase",
-                              color: hasShipment ? "#2b6428" : "#946b27",
-                              marginBottom: "2px",
-                            }}
-                          >
-                            Shiprocket Shipment
-                          </div>
-
-                          {hasShipment ? (
-                            <div
-                              style={{
-                                display: "flex",
-                                flexWrap: "wrap",
-                                gap: "12px",
-                              }}
-                            >
-                              {order.shiprocket_order_id && (
-                                <span>
-                                  <strong>SR Order ID:</strong>{" "}
-                                  {order.shiprocket_order_id}
-                                </span>
-                              )}
-                              {order.shipment_id && (
-                                <span>
-                                  <strong>Shipment ID:</strong>{" "}
-                                  {order.shipment_id}
-                                </span>
-                              )}
-                              <span>
-                                <strong>AWB:</strong>{" "}
-                                {order.awb_code || "Pending courier assignment"}
-                              </span>
-                            </div>
-                          ) : (
-                            <div
-                              style={{
-                                display: "flex",
-                                flexWrap: "wrap",
-                                alignItems: "center",
-                                justifyContent: "space-between",
-                                gap: "8px",
-                              }}
-                            >
-                              <span style={{ color: "#6e655a" }}>
-                                {order.shiprocket_error
-                                  ? `Not synced: ${order.shiprocket_error}`
-                                  : "Shipment not created on Shiprocket yet."}
-                              </span>
-                              <button
-                                type="button"
-                                className="btn-outline"
-                                disabled={shippingOrderId === oid}
-                                onClick={() => handleShipViaShiprocket(oid)}
-                              >
-                                {shippingOrderId === oid
-                                  ? "Shipping..."
-                                  : "Ship via Shiprocket"}
-                              </button>
-                            </div>
-                          )}
+                        <div className="erp-customer-strip" style={{ marginTop: "6px" }}>
+                          <span><strong>Mobile:</strong> {cust.contact || "—"}</span>
+                          <span><strong>Email:</strong> {cust.email || "—"}</span>
+                          <span><strong>Address:</strong> {cust.address || "—"}</span>
                         </div>
                       </div>
 
-                      <div className="adm-order-right">
-                        <strong>₹{order.amount ?? order.total_amount ?? 0}</strong>
-                        <button
-                          type="button"
-                          className="btn-outline"
-                          onClick={() => {
-                            setSelectedPoOrder(order);
-                            setSelectedPoFallbackId(oid);
-                          }}
-                        >
-                          Generate PO
-                        </button>
-                        <select
-                          aria-label={`Status for order ${oid}`}
-                          value={st}
-                          onChange={(e) => handleStatusUpdate(oid, e.target.value)}
-                        >
-                          {STATUSES.map((s) => (
-                            <option key={s} value={s}>
-                              {s}
-                            </option>
-                          ))}
-                        </select>
+                      <div className="erp-right-cluster">
+                        <div className="erp-amount">
+                          {formatINR(order.amount ?? order.total_amount ?? 0)}
+                        </div>
+                        <div className="erp-right-btns">
+                          <button
+                            type="button"
+                            className="erp-btn erp-btn-sm"
+                            onClick={() => {
+                              setSelectedPoOrder(order);
+                              setSelectedPoFallbackId(oid);
+                            }}
+                          >
+                            Generate PO
+                          </button>
+                          <select
+                            aria-label={`Status for order ${oid}`}
+                            className="erp-select-sm"
+                            value={st}
+                            onChange={(e) => handleStatusUpdate(oid, e.target.value)}
+                          >
+                            {STATUSES.map((s) => (
+                              <option key={s} value={s}>
+                                {s}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
                       </div>
                     </div>
 
+                    <div className={`erp-sr-box ${hasShipment ? "is-linked" : ""}`}>
+                      <div className="erp-sr-top">
+                        <div className="erp-sr-ids">
+                          <strong style={{ fontSize: "11px", textTransform: "uppercase", color: hasShipment ? "#166534" : "#946b27" }}>
+                            Shiprocket ({payMethod})
+                          </strong>
+                          {hasShipment ? (
+                            <>
+                              {order.shiprocket_order_id && (
+                                <span>SR Order: <strong>{order.shiprocket_order_id}</strong></span>
+                              )}
+                              {order.shipment_id && (
+                                <span>Shipment: <strong>{order.shipment_id}</strong></span>
+                              )}
+                              <span>
+                                AWB: <strong>{order.awb_code || "Pending courier"}</strong>
+                              </span>
+                            </>
+                          ) : (
+                            <span className="erp-sub">
+                              {order.shiprocket_error
+                                ? `Not synced: ${order.shiprocket_error}`
+                                : "Shipment not created yet."}
+                            </span>
+                          )}
+                        </div>
+
+                        <div style={{ display: "flex", gap: "6px" }}>
+                          {hasShipment ? (
+                            <button
+                              type="button"
+                              className="erp-btn erp-btn-gold erp-btn-sm"
+                              disabled={trackingOrderId === oid}
+                              onClick={() => handleTrackShipment(oid)}
+                            >
+                              {trackingOrderId === oid
+                                ? "Tracking..."
+                                : trackState?.open
+                                ? "Hide Tracking"
+                                : "Track Shipment"}
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              className="erp-btn erp-btn-primary erp-btn-sm"
+                              disabled={shippingOrderId === oid}
+                              onClick={() => handleShipViaShiprocket(order)}
+                            >
+                              {shippingOrderId === oid ? "Shipping..." : "Ship via Shiprocket"}
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      {trackState?.open && (
+                        <div className="erp-track-drawer">
+                          {trackState.error ? (
+                            <div style={{ color: "#991b1b" }}>
+                              Tracking error: {trackState.error}
+                            </div>
+                          ) : (
+                            trackState.summary && (
+                              <div style={{ display: "flex", flexDirection: "column", gap: "3px" }}>
+                                <div>
+                                  <strong>Status:</strong> {trackState.summary.currentStatus}
+                                  {trackState.summary.isMock ? " (Mock)" : ""}
+                                  {trackState.summary.currentLocation
+                                    ? ` · Location: ${trackState.summary.currentLocation}`
+                                    : ""}
+                                  {trackState.summary.courierName
+                                    ? ` · Courier: ${trackState.summary.courierName}`
+                                    : ""}
+                                  {trackState.summary.edd ? ` · EDD: ${trackState.summary.edd}` : ""}
+                                </div>
+                                {trackState.summary.activities.length > 0 && (
+                                  <ul style={{ margin: "3px 0 0 16px", padding: 0 }}>
+                                    {trackState.summary.activities.slice(0, 4).map((act, aIdx) => (
+                                      <li key={aIdx}>
+                                        {[act.date || act.timestamp, act.activity || act.status, act.location]
+                                          .filter(Boolean)
+                                          .join(" · ")}
+                                      </li>
+                                    ))}
+                                  </ul>
+                                )}
+                              </div>
+                            )
+                          )}
+                        </div>
+                      )}
+                    </div>
+
                     {items.length > 0 && (
-                      <div className="adm-order-items">
+                      <div className="erp-items-bar">
                         {items.map((it, i) => {
                           const src =
                             it.image ||
                             it.customDesign?.previewUrl ||
                             it.preview ||
                             it.design_url;
-                          const artName =
-                            it.designName || it.customDesign?.fileName || "";
-                          const spotName =
-                            it.printPlacement || it.placement || "";
+                          const artName = it.designName || it.customDesign?.fileName || "";
+                          const spotName = it.printPlacement || it.placement || "";
                           return (
-                            <div className="adm-item-info" key={it.cartKey || i}>
+                            <div className="erp-item-chip" key={it.cartKey || i}>
                               {hasImageSrc(src) ? (
-                                <img src={src} alt={it.name} className="adm-thumb" />
+                                <img src={src} alt={it.name} className="erp-thumb" />
                               ) : (
-                                <div className="adm-thumb is-badge">
-                                  {artName ? "ART" : "TEE"}
-                                </div>
+                                <div className="erp-thumb-badge">{artName ? "ART" : "TEE"}</div>
                               )}
                               <div>
-                                <strong>
-                                  {it.name} × {it.qty || 1}
-                                </strong>
+                                <strong>{it.name}</strong> × {it.qty || 1}
                                 {(artName || spotName) && (
-                                  <small>
-                                    {[artName, spotName]
-                                      .filter(Boolean)
-                                      .join(" · ")}
-                                  </small>
+                                  <div className="erp-sub">
+                                    {[artName, spotName].filter(Boolean).join(" · ")}
+                                  </div>
                                 )}
                               </div>
                             </div>

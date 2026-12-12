@@ -97,7 +97,7 @@ function Products({
         <div>
           <p className="eyebrow">FIND YOUR STYLE</p>
           <h2>DISCOVER OUR DESIGNS &amp; COMBOS</h2>
-          <p>Explore single tees, combo packs, or create something uniquely yours.</p>
+          <p>Explore single tees, combo packs,Bulk Orders or create something uniquely yours.</p>
         </div>
 
         <button

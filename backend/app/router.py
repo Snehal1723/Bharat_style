@@ -22,7 +22,11 @@ from app.models import (
     serialize_order,
     serialize_product,
 )
-from app.shiprocket import ShiprocketError, create_shiprocket_order
+from app.shiprocket import (
+    ShiprocketError,
+    create_shiprocket_order,
+    normalize_payment_method,
+)
 
 router = APIRouter(prefix="/api", tags=["Bharat Style"])
 
@@ -138,6 +142,11 @@ def admin_create_order(payload: OrderCreate, db: Session = Depends(get_db)):
     if payload.status not in ALLOWED_STATUSES:
         raise HTTPException(status_code=400, detail="Invalid order status.")
 
+    raw_method = getattr(payload, "payment_method", None)
+    if not raw_method and (payload.payment_id or "").strip().lower() == "cod":
+        raw_method = "COD"
+    payment_method = normalize_payment_method(raw_method)
+
     items_data = [item.model_dump() for item in payload.items] or [
         {
             "cartKey": f"item-{uuid4().hex[:6]}",
@@ -150,7 +159,7 @@ def admin_create_order(payload: OrderCreate, db: Session = Depends(get_db)):
         }
     ]
 
-    row = OrderModel(
+    row_kwargs = dict(
         id=payload.id or f"ORD-{uuid4().hex[:6].upper()}",
         customer_name=payload.customer_name,
         customer_contact=payload.customer_contact,
@@ -160,6 +169,10 @@ def admin_create_order(payload: OrderCreate, db: Session = Depends(get_db)):
         payment_id=payload.payment_id,
         items=items_data,
     )
+    if hasattr(OrderModel, "payment_method"):
+        row_kwargs["payment_method"] = payment_method
+
+    row = OrderModel(**row_kwargs)
     db.add(row)
     db.commit()
     db.refresh(row)
@@ -184,6 +197,86 @@ def admin_update_order_status(
     db.commit()
     db.refresh(row)
     return {"order": serialize_order(row)}
+
+
+# ---------------------------------------------------------------------------
+# Storefront COD Order Routes
+# ---------------------------------------------------------------------------
+
+def _create_cod_order_record(payload: OrderCreate, db: Session) -> dict:
+    order_status = payload.status if payload.status in ALLOWED_STATUSES else "Pending"
+    items_payload = [item.model_dump() for item in payload.items] or [
+        {
+            "cartKey": f"item-{uuid4().hex[:6]}",
+            "name": "Custom T-Shirt",
+            "qty": 1,
+            "isCustom": False,
+            "designName": "",
+            "printPlacement": "",
+            "image": "",
+        }
+    ]
+
+    row_kwargs = dict(
+        id=f"ORD-{uuid4().hex[:6].upper()}",
+        customer_name=payload.customer_name,
+        customer_contact=payload.customer_contact,
+        delivery_address=payload.delivery_address,
+        amount=payload.amount,
+        status=order_status,
+        payment_id="cod",
+        items=items_payload,
+    )
+    if hasattr(OrderModel, "payment_method"):
+        row_kwargs["payment_method"] = "COD"
+
+    row = OrderModel(**row_kwargs)
+    db.add(row)
+    db.commit()
+    db.refresh(row)
+
+    shiprocket_error = None
+    try:
+        sr_res = create_shiprocket_order(
+            order_id=str(row.id),
+            order_date=datetime.now().strftime("%Y-%m-%d %H:%M"),
+            customer_name=payload.customer_name,
+            customer_email=payload.customer_email or "orders@stylebharat.in",
+            customer_phone=payload.customer_contact,
+            shipping_address=payload.delivery_address,
+            items=items_payload,
+            sub_total=float(payload.amount),
+            payment_method="COD",
+        )
+        if sr_res.get("order_id") is not None:
+            row.shiprocket_order_id = str(sr_res.get("order_id"))
+        if sr_res.get("shipment_id") is not None:
+            row.shipment_id = str(sr_res.get("shipment_id"))
+        if sr_res.get("awb_code"):
+            row.awb_code = str(sr_res.get("awb_code"))
+        db.commit()
+        db.refresh(row)
+    except ShiprocketError as sr_err:
+        shiprocket_error = str(sr_err)
+
+    order_record = serialize_order(row)
+    if hasattr(OrderModel, "payment_method"):
+        order_record["payment_method"] = "COD"
+    if shiprocket_error:
+        order_record["shiprocket_error"] = shiprocket_error
+    return order_record
+
+
+@router.post("/orders", status_code=status.HTTP_201_CREATED)
+def create_storefront_cod_order(payload: OrderCreate, db: Session = Depends(get_db)):
+    order_record = _create_cod_order_record(payload, db)
+    return {"success": True, "order": order_record}
+
+
+@router.post("/payment/cod", status_code=status.HTTP_201_CREATED)
+def create_payment_cod_order(payload: OrderCreate, db: Session = Depends(get_db)):
+    order_record = _create_cod_order_record(payload, db)
+    return {"success": True, "order": order_record}
 
 
 # ---------------------------------------------------------------------------
@@ -260,7 +353,7 @@ def verify_razorpay_payment(
             )
 
     items_payload = [item.model_dump() for item in payload.items]
-    row = OrderModel(
+    row_kwargs = dict(
         id=f"ORD-{uuid4().hex[:6].upper()}",
         customer_name=payload.customer_name,
         customer_contact=payload.customer_contact,
@@ -270,6 +363,10 @@ def verify_razorpay_payment(
         payment_id=payload.razorpay_payment_id,
         items=items_payload,
     )
+    if hasattr(OrderModel, "payment_method"):
+        row_kwargs["payment_method"] = "Prepaid"
+
+    row = OrderModel(**row_kwargs)
     db.add(row)
     db.commit()
     db.refresh(row)

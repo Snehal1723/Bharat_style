@@ -1,5 +1,8 @@
 export const API_URL = "https://bharat-style.onrender.com";
 
+// export const API_URL =
+//   import.meta.env.VITE_API_URL || "http://localhost:8000";
+
 async function request(path, { method = "GET", body, token } = {}) {
   const headers = { "Content-Type": "application/json" };
   if (token) {
@@ -77,4 +80,27 @@ export function updateAdminOrderStatus(orderId, status, token) {
     body: { status },
     token,
   });
+}
+
+// Shiprocket Shipment & Tracking
+export function createShiprocketShipment(payload, token) {
+  return request("/api/shiprocket/create-shipment", {
+    method: "POST",
+    body: payload,
+    token,
+  });
+}
+
+export function trackShiprocketByAwb(awbCode) {
+  return request(`/api/shiprocket/track/awb/${encodeURIComponent(awbCode)}`);
+}
+
+export function trackShiprocketByShipmentId(shipmentId) {
+  return request(
+    `/api/shiprocket/track/shipment/${encodeURIComponent(shipmentId)}`
+  );
+}
+
+export function trackShiprocketByOrderId(orderId) {
+  return request(`/api/shiprocket/track/order/${encodeURIComponent(orderId)}`);
 }

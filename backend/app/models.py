@@ -47,6 +47,7 @@ class OrderModel(Base):
     amount = Column(Float, nullable=False)
     status = Column(String, nullable=False, default="Pending")
     payment_id = Column(String, nullable=False, default="manual_entry")
+    payment_method = Column(String(20), nullable=False, default="Prepaid")
     shiprocket_order_id = Column(String, nullable=True)
     shipment_id = Column(String, nullable=True)
     awb_code = Column(String, nullable=True)
@@ -86,11 +87,13 @@ class OrderItemIn(BaseModel):
 class OrderCreate(BaseModel):
     id: Optional[str] = None
     customer_name: str = Field(..., min_length=1)
+    customer_email:str=""
     customer_contact: str = ""
     delivery_address: str = ""
     amount: float = Field(..., gt=0)
     status: str = "Pending"
     payment_id: str = "manual_entry"
+    payment_method: str = "Prepaid"
     items: List[OrderItemIn] = Field(default_factory=list)
 
 
@@ -148,6 +151,7 @@ def serialize_order(row: OrderModel) -> Dict[str, Any]:
         "amount": row.amount,
         "status": row.status,
         "payment_id": row.payment_id,
+        "payment_method": getattr(row, "payment_method", "Prepaid") or "Prepaid",
         "shiprocket_order_id": row.shiprocket_order_id,
         "shipment_id": row.shipment_id,
         "awb_code": row.awb_code,

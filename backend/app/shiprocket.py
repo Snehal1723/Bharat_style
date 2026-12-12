@@ -73,6 +73,11 @@ def _clean_pincode(pin_code: str, address: str = "") -> str:
     return match.group(0) if match else "411001"
 
 
+def normalize_payment_method(payment_method: Optional[str]) -> str:
+    cleaned = (payment_method or "").strip().upper()
+    return "COD" if cleaned in {"COD", "CASH_ON_DELIVERY", "CASH ON DELIVERY"} else "Prepaid"
+
+
 def get_shiprocket_token(force_refresh: bool = False) -> str:
     now = time.time()
     if (
@@ -166,6 +171,7 @@ def create_shiprocket_order(
 
     clean_phone = _clean_phone_10(customer_phone)
     clean_pin = _clean_pincode(pin_code, shipping_address)
+    sr_payment_method = normalize_payment_method(payment_method)
 
     sr_items = []
     for idx, item in enumerate(items or []):
@@ -213,7 +219,7 @@ def create_shiprocket_order(
         "billing_phone": clean_phone,
         "shipping_is_billing": True,
         "order_items": sr_items,
-        "payment_method": payment_method,
+        "payment_method": sr_payment_method,
         "sub_total": round(float(sub_total or 0), 2),
         "length": 25,
         "breadth": 20,
@@ -227,8 +233,63 @@ def create_shiprocket_order(
             "order_id": f"SR-MOCK-{suffix}",
             "shipment_id": f"SHP-MOCK-{suffix}",
             "awb_code": f"AWB{suffix}",
+            "payment_method": sr_payment_method,
             "status": "NEW (MOCK)",
             "mock": True,
         }
 
     return _request("POST", "/orders/create/adhoc", payload)
+
+
+def track_shipment_by_awb(awb_code: str) -> Dict[str, Any]:
+    _reload_env_if_needed()
+    clean_awb = (awb_code or "").strip()
+    if not clean_awb:
+        raise ShiprocketError("AWB code is required for tracking.")
+
+    if _is_mock_enabled():
+        return {
+            "mock": True,
+            "awb_code": clean_awb,
+            "current_status": "PICKED UP (MOCK)",
+            "tracking_data": {
+                "track_status": 1,
+                "shipment_status": 6,
+                "shipment_track": [
+                    {
+                        "awb_code": clean_awb,
+                        "current_status": "PICKED UP (MOCK)",
+                        "location": "Warehouse",
+                    }
+                ],
+            },
+        }
+
+    return _request("GET", f"/courier/track/awb/{clean_awb}")
+
+
+def track_shipment_by_id(shipment_id: str) -> Dict[str, Any]:
+    _reload_env_if_needed()
+    clean_id = (shipment_id or "").strip()
+    if not clean_id:
+        raise ShiprocketError("Shipment ID is required for tracking.")
+
+    if _is_mock_enabled():
+        return {
+            "mock": True,
+            "shipment_id": clean_id,
+            "current_status": "IN TRANSIT (MOCK)",
+            "tracking_data": {
+                "track_status": 1,
+                "shipment_status": 7,
+                "shipment_track": [
+                    {
+                        "shipment_id": clean_id,
+                        "current_status": "IN TRANSIT (MOCK)",
+                        "location": "Hub",
+                    }
+                ],
+            },
+        }
+
+    return _request("GET", f"/courier/track/shipment/{clean_id}")
