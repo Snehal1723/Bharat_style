@@ -3,9 +3,11 @@ import Hero from "../components/Hero";
 import Categories from "../components/Categories";
 import Products from "../components/Products";
 
+// Storage key and event used to sync media uploaded from the Admin panel
 const ADMIN_MEDIA_KEY = "stylebharat_admin_media_v1";
 const MEDIA_UPDATED_EVENT = "stylebharat:media-updated";
 
+// Available logo placement presets for the piece customization modal
 const PIECE_PLACEMENTS = [
   { name: "Left chest", left: "58%", top: "36%", scale: 0.85 },
   { name: "Right chest", left: "42%", top: "36%", scale: 0.85 },
@@ -13,6 +15,9 @@ const PIECE_PLACEMENTS = [
   { name: "Full front", left: "50%", top: "52%", scale: 1.2 },
 ];
 
+/**
+ * Deduplicates and normalizes image URLs from a product object.
+ */
 function getProductImages(item = {}) {
   const list = [];
   if (Array.isArray(item.images)) {
@@ -32,6 +37,9 @@ function getProductImages(item = {}) {
   return list;
 }
 
+/**
+ * Ensures every product carries consistent `image` and `images` fields.
+ */
 function normalizeProductMedia(item = {}) {
   const imgs = getProductImages(item);
   return {
@@ -41,6 +49,9 @@ function normalizeProductMedia(item = {}) {
   };
 }
 
+/**
+ * Loads admin-saved photos from localStorage safely.
+ */
 function getSavedAdminPhotos() {
   try {
     const raw = localStorage.getItem(ADMIN_MEDIA_KEY);
@@ -51,6 +62,9 @@ function getSavedAdminPhotos() {
   }
 }
 
+/**
+ * Checks whether an item belongs to the Print on Demand / Combo group.
+ */
 function isComboProduct(item) {
   return (
     Boolean(item?.is_combo) ||
@@ -58,17 +72,16 @@ function isComboProduct(item) {
   );
 }
 
-function getDiscountPct(price, mrp) {
-  const p = Number(price);
-  const m = Number(mrp);
-  if (!m || m <= p || p <= 0) return 0;
-  return Math.round(((m - p) / m) * 100);
-}
-
+/**
+ * Smoothly scrolls to a target section ID if present in the DOM.
+ */
 function scrollToSection(id) {
   document.getElementById(id)?.scrollIntoView({ behavior: "smooth" });
 }
 
+/**
+ * Modal for attaching a logo or custom text to a T-shirt before adding to cart.
+ */
 function PieceLogoModal({ product, onClose, onAddToCart }) {
   const [size, setSize] = useState("L");
   const [qty, setQty] = useState(1);
@@ -76,9 +89,11 @@ function PieceLogoModal({ product, onClose, onAddToCart }) {
   const [customText, setCustomText] = useState("");
   const [logoFile, setLogoFile] = useState(null);
   const [logoPreviewUrl, setLogoPreviewUrl] = useState("");
+  const [errorMsg, setErrorMsg] = useState("");
 
   const fileInputRef = useRef(null);
 
+  // Reset modal state whenever the selected product changes
   useEffect(() => {
     setSize(product?.sizes?.[0] || "L");
     setQty(1);
@@ -86,8 +101,10 @@ function PieceLogoModal({ product, onClose, onAddToCart }) {
     setCustomText("");
     setLogoFile(null);
     setLogoPreviewUrl("");
+    setErrorMsg("");
   }, [product]);
 
+  // Revoke generated object URLs on cleanup to prevent memory leaks
   useEffect(() => {
     return () => {
       if (logoPreviewUrl) URL.revokeObjectURL(logoPreviewUrl);
@@ -108,9 +125,10 @@ function PieceLogoModal({ product, onClose, onAddToCart }) {
     const file = e.target.files?.[0];
     if (!file) return;
     if (file.size > 5 * 1024 * 1024) {
-      alert("File size must be 5 MB or less.");
+      setErrorMsg("File size must be 5 MB or less.");
       return;
     }
+    setErrorMsg("");
     if (logoPreviewUrl) URL.revokeObjectURL(logoPreviewUrl);
     setLogoFile(file);
     setLogoPreviewUrl(URL.createObjectURL(file));
@@ -120,6 +138,7 @@ function PieceLogoModal({ product, onClose, onAddToCart }) {
     if (logoPreviewUrl) URL.revokeObjectURL(logoPreviewUrl);
     setLogoFile(null);
     setLogoPreviewUrl("");
+    setErrorMsg("");
     if (fileInputRef.current) fileInputRef.current.value = "";
   };
 
@@ -220,7 +239,11 @@ function PieceLogoModal({ product, onClose, onAddToCart }) {
                 <img
                   src={logoPreviewUrl}
                   alt="User logo"
-                  style={{ maxWidth: "68px", maxHeight: "68px", objectFit: "contain" }}
+                  style={{
+                    maxWidth: "68px",
+                    maxHeight: "68px",
+                    objectFit: "contain",
+                  }}
                 />
               )}
               {isPdf && (
@@ -331,6 +354,12 @@ function PieceLogoModal({ product, onClose, onAddToCart }) {
             )}
           </div>
 
+          {errorMsg && (
+            <small style={{ color: "#dc2626", fontWeight: 600 }}>
+              {errorMsg}
+            </small>
+          )}
+
           <input
             type="text"
             placeholder="Optional text on T-shirt"
@@ -345,7 +374,9 @@ function PieceLogoModal({ product, onClose, onAddToCart }) {
           />
 
           <div>
-            <div style={{ fontSize: "12px", fontWeight: 700, marginBottom: "6px" }}>
+            <div
+              style={{ fontSize: "12px", fontWeight: 700, marginBottom: "6px" }}
+            >
               Logo Position
             </div>
             <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
@@ -427,146 +458,10 @@ function PieceLogoModal({ product, onClose, onAddToCart }) {
   );
 }
 
-function ComboCard({ combo, idx, onComboAction, onAddProduct, onAddLogo }) {
-  const photos = getProductImages(combo);
-  const [activePhotoIdx, setActivePhotoIdx] = useState(0);
-  const outOfStock = typeof combo.stock === "number" && combo.stock <= 0;
-  const discountPct = getDiscountPct(combo.price, combo.mrp);
-  const packLabel =
-    combo.pack_label ||
-    (combo.pack_qty > 1 ? `for ${combo.pack_qty} pcs` : "");
-  const heights = ["tall", "short", "medium"];
-  const currentSrc = photos[activePhotoIdx] || photos[0] || "";
-
-  return (
-    <article
-      className="pinterest-card"
-      style={{ cursor: "pointer" }}
-      onClick={() => onComboAction(combo)}
-    >
-      <div
-        className={`product-image ${combo.height || heights[idx % heights.length]}`}
-      >
-        {currentSrc && <img src={currentSrc} alt={combo.name} />}
-
-        {discountPct > 0 && (
-          <span className="combo-off-badge">{discountPct}% OFF</span>
-        )}
-
-        {photos.length > 1 && (
-          <div
-            onClick={(e) => e.stopPropagation()}
-            style={{
-              position: "absolute",
-              bottom: "10px",
-              left: "10px",
-              display: "flex",
-              gap: "6px",
-              zIndex: 2,
-            }}
-          >
-            {photos.map((url, pIdx) => (
-              <button
-                key={`${pIdx}-${url.slice(0, 18)}`}
-                type="button"
-                onClick={() => setActivePhotoIdx(pIdx)}
-                style={{
-                  padding: "2px 7px",
-                  borderRadius: "999px",
-                  border: "1px solid rgba(255,255,255,0.7)",
-                  background:
-                    activePhotoIdx === pIdx ? "#1E1B18" : "rgba(255,255,255,0.88)",
-                  color: activePhotoIdx === pIdx ? "#FFF" : "#1E1B18",
-                  fontSize: "10.5px",
-                  fontWeight: 700,
-                  cursor: "pointer",
-                }}
-              >
-                {pIdx + 1}
-              </button>
-            ))}
-          </div>
-        )}
-
-        <div
-          onClick={(e) => e.stopPropagation()}
-          style={{
-            position: "absolute",
-            top: "10px",
-            right: "10px",
-            display: "flex",
-            gap: "6px",
-            zIndex: 2,
-          }}
-        >
-          <button
-            type="button"
-            className="customize-product"
-            style={{ position: "static" }}
-            onClick={() => onAddLogo?.({ ...combo, image: currentSrc })}
-          >
-            + LOGO
-          </button>
-          <button
-            type="button"
-            className="customize-product"
-            style={{ position: "static" }}
-            onClick={() => onComboAction(combo)}
-          >
-            OPEN →
-          </button>
-        </div>
-      </div>
-
-      <div className="product-info">
-        <div>
-          <h3>{combo.name}</h3>
-        </div>
-
-        <div className="product-price-actions">
-          <div>
-            <strong>₹{combo.price}</strong>
-            {packLabel && <small className="pack-label"> {packLabel}</small>}
-          </div>
-
-          <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-            <button
-              type="button"
-              className="combo-pos-btn"
-              onClick={(e) => {
-                e.stopPropagation();
-                onAddLogo?.({ ...combo, image: currentSrc });
-              }}
-            >
-              Add Logo
-            </button>
-
-            {onAddProduct && (
-              <button
-                type="button"
-                className="add-cart"
-                aria-label={`Add ${combo.name} to cart`}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onAddProduct({
-                    ...combo,
-                    image: currentSrc,
-                    qty: 1,
-                    isBulk: true,
-                  });
-                }}
-                disabled={outOfStock}
-              >
-                {outOfStock ? "×" : "+"}
-              </button>
-            )}
-          </div>
-        </div>
-      </div>
-    </article>
-  );
-}
-
+/**
+ * Main Home page combining the full-width Hero slideshow, section jump pills,
+ * Categories, and the unified Products grid.
+ */
 function Home({
   products = [],
   onNavigate,
@@ -581,6 +476,7 @@ function Home({
   const [adminPhotos, setAdminPhotos] = useState(() => getSavedAdminPhotos());
   const [logoTargetItem, setLogoTargetItem] = useState(null);
 
+  // Sync admin-uploaded media across tabs and in-app events
   useEffect(() => {
     const syncPhotos = () => {
       setAdminPhotos(getSavedAdminPhotos());
@@ -595,7 +491,7 @@ function Home({
     };
   }, []);
 
-  const { singleCatalogueProducts, comboPackProducts } = useMemo(() => {
+  const { singleCatalogueProducts, printOnDemandProducts } = useMemo(() => {
     const propList = (Array.isArray(products) ? products : []).map(
       normalizeProductMedia
     );
@@ -606,11 +502,24 @@ function Home({
 
     const combined = [...uniqueAdminPhotos, ...propList];
     const singles = combined.filter((item) => !isComboProduct(item));
-    const combos = combined.filter((item) => isComboProduct(item));
+
+    const seenIds = new Set();
+    const unifiedPod = combined
+      .filter((item) => {
+        const key = String(item?.id || item?.name || "");
+        if (!key || seenIds.has(key)) return false;
+        seenIds.add(key);
+        return true;
+      })
+      .map((item) => ({
+        ...item,
+        pack_qty: 1,
+        pack_label: "from 1 pc",
+      }));
 
     return {
       singleCatalogueProducts: singles,
-      comboPackProducts: combos,
+      printOnDemandProducts: unifiedPod,
     };
   }, [products, adminPhotos]);
 
@@ -637,32 +546,26 @@ function Home({
       onNavigate?.("customize");
       return;
     }
-    if (isComboProduct(item) && onSelectCombo) {
-      onSelectCombo(item);
-      return;
-    }
-    setLogoTargetItem(item);
-    onStartCustomize?.({
-      ...item,
-      openLogoUpload: true,
-      isBulk: isComboProduct(item),
-    });
-  };
-
-  const handleComboAction = (combo) => {
-    if (onSelectCombo) {
-      onSelectCombo(combo);
-      return;
-    }
-    if (onStartCustomize) {
-      onStartCustomize({
-        ...combo,
-        defaultQty: Math.max(2, Number(combo.pack_qty || 2)),
-        isBulk: true,
+    if (typeof onSelectCombo === "function") {
+      onSelectCombo({
+        ...item,
+        min_pcs: 1,
+        pack_qty: 1,
+        pack_label: "from 1 pc",
       });
       return;
     }
-    onNavigate?.("customize");
+    setLogoTargetItem({
+      ...item,
+      pack_qty: 1,
+      pack_label: "from 1 pc",
+    });
+    onStartCustomize?.({
+      ...item,
+      openLogoUpload: true,
+      defaultQty: 1,
+      isBulk: false,
+    });
   };
 
   const jumpToView = (viewName, sectionId) => {
@@ -670,183 +573,84 @@ function Home({
     requestAnimationFrame(() => scrollToSection(sectionId));
   };
 
-  const showCatalogue = activeView === "ALL" || activeView === "CATALOGUE";
-  const showCustom = activeView === "ALL" || activeView === "CUSTOM";
-  const showCombos = activeView === "ALL" || activeView === "COMBO";
-
   return (
     <div className="home-dual-page home-look-v2">
       <div className="hero-frame-wrap">
         <Hero
           onShopClick={() => jumpToView("CATALOGUE", "catalogue-section")}
           onCustomizeClick={() => onNavigate?.("customize")}
+          onJumpToView={jumpToView}
         />
       </div>
 
       <div className="mode-jump-bar" aria-label="Sections">
         <button
           type="button"
-          className={`mode-pill ${activeView === "CATALOGUE" ? "is-active" : ""}`}
+          className={`mode-pill ${
+            activeView === "CATALOGUE" ? "is-active" : ""
+          }`}
           onClick={() => jumpToView("CATALOGUE", "catalogue-section")}
         >
           <span>01</span>
           <div>
-            <strong>CATALOGUE PIECE</strong>
+            <strong>STYLEBHARAT ORIGINALS</strong>
           </div>
         </button>
 
         <button
           type="button"
           className={`mode-pill mode-pill-custom ${
-            activeView === "CUSTOM" ? "is-active" : ""
+            activeView === "COMBO" ? "is-active" : ""
           }`}
-          onClick={() => jumpToView("CUSTOM", "custom-section")}
+          onClick={() => jumpToView("COMBO", "shop")}
         >
           <span>02</span>
           <div>
-            <strong>CUSTOMIZED T-SHIRT</strong>
+            <strong>PRINT ON DEMAND</strong>
           </div>
         </button>
-
-        <button
-          type="button"
-          className={`mode-pill ${activeView === "COMBO" ? "is-active" : ""}`}
-          onClick={() => jumpToView("COMBO", "combo-section")}
-        >
-          <span>03</span>
-          <div>
-            <strong>BULK ORDERS</strong>
-          </div>
-        </button>
-
-        {activeView !== "ALL" && (
-          <button
-            type="button"
-            className="mode-pill"
-            onClick={() => setActiveView("ALL")}
-          >
-            <span>ALL</span>
-            <div>
-              <strong>ALL</strong>
-            </div>
-          </button>
-        )}
       </div>
 
-      {showCatalogue && (
-        <section
-          id="catalogue-section"
-          className="home-mode-block catalogue-mode-block"
-        >
-          <div className="mode-banner-header">
-            <div>
-              <h2>CATALOGUE PIECE</h2>
-            </div>
+      <section
+        id="catalogue-section"
+        className="home-mode-block catalogue-mode-block"
+      >
+
+        <Categories
+          selectedCategory={selectedCategory}
+          onSelectCategory={handleCategorySelect}
+        />
+
+        {selectedCategory !== "ALL" && (
+          <div className="fabric-swatch-strip">
+            <p>
+              <strong>{selectedCategory}</strong>
+            </p>
             <button
               type="button"
-              className="combo-pos-btn"
-              onClick={() => handleAddLogoToPiece(singleCatalogueProducts[0])}
+              className="reset-filter-btn"
+              onClick={() => setSelectedCategory("ALL")}
             >
-              + ADD YOUR LOGO
+              ALL
             </button>
           </div>
+        )}
 
-          <Categories
-            selectedCategory={selectedCategory}
-            onSelectCategory={handleCategorySelect}
-          />
-
-          {selectedCategory !== "ALL" && (
-            <div className="fabric-swatch-strip">
-              <p>
-                <strong>{selectedCategory}</strong>
-              </p>
-              <button
-                type="button"
-                className="reset-filter-btn"
-                onClick={() => setSelectedCategory("ALL")}
-              >
-                ALL
-              </button>
-            </div>
-          )}
-
-          <Products
-            products={
-              singleCatalogueProducts.length > 0
-                ? singleCatalogueProducts
-                : undefined
-            }
-            selectedCategory={selectedCategory}
-            searchQuery={searchQuery}
-            onCustomizeClick={(prod) => handleAddLogoToPiece(prod)}
-            onQuickAdd={onAddProduct}
-            onOpenCustomizePage={() => onNavigate?.("customize")}
-          />
-        </section>
-      )}
-
-      {showCustom && (
-        <section
-          id="custom-section"
-          className="home-mode-block custom-mode-block"
-        >
-          <div className="custom-showcase-card">
-            <div className="custom-showcase-copy">
-              <h2>CUSTOMIZED T-SHIRT</h2>
-              <div className="hero-buttons">
-                <button
-                  type="button"
-                  className="btn-primary custom-go-btn"
-                  onClick={() => onNavigate?.("customize")}
-                >
-                  + UPLOAD LOGO &amp; CUSTOMIZE →
-                </button>
-                <button
-                  type="button"
-                  className="btn-outline custom-cart-btn"
-                  onClick={() => onNavigate?.("cart")}
-                >
-                  CART
-                </button>
-              </div>
-            </div>
-          </div>
-        </section>
-      )}
-
-      {showCombos && (
-        <section
-          id="combo-section"
-          className="home-mode-block custom-mode-block"
-        >
-          <div className="mode-banner-header">
-            <div>
-              <h2>BULK ORDERS</h2>
-            </div>
-            <button
-              type="button"
-              className="combo-pos-btn"
-              onClick={() => handleComboAction(comboPackProducts[0])}
-            >
-              + ADD LOGO TO COMBO
-            </button>
-          </div>
-
-          <div className="pinterest-grid">
-            {comboPackProducts.map((combo, idx) => (
-              <ComboCard
-                key={combo.id || idx}
-                combo={combo}
-                idx={idx}
-                onComboAction={handleComboAction}
-                onAddProduct={onAddProduct}
-                onAddLogo={(item) => handleAddLogoToPiece(item)}
-              />
-            ))}
-          </div>
-        </section>
-      )}
+        <Products
+          products={
+            activeView === "COMBO"
+              ? printOnDemandProducts
+              : singleCatalogueProducts.length > 0
+              ? singleCatalogueProducts
+              : undefined
+          }
+          selectedCategory={activeView === "COMBO" ? "ALL" : selectedCategory}
+          searchQuery={searchQuery}
+          onCustomizeClick={(prod) => handleAddLogoToPiece(prod)}
+          onQuickAdd={onAddProduct}
+          onOpenCustomizePage={() => onNavigate?.("customize")}
+        />
+      </section>
 
       {logoTargetItem && (
         <PieceLogoModal

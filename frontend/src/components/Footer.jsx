@@ -8,7 +8,7 @@ const FOOTER_DOCS = {
     sections: [
       {
         heading: "Our Story",
-        body: "StyleBharat crafts single T-shirts, combo packs,Bulk Orders and custom-printed apparel for everyday wear, creators, events, and teams.",
+        body: "StyleBharat crafts single T-shirts, combo packs, Bulk Orders and custom-printed apparel for everyday wear, creators, events, and teams.",
       },
       {
         heading: "Craft & Print Quality",
@@ -61,6 +61,20 @@ const FOOTER_DOCS = {
 function Footer({ onNavigate }) {
   const [activeDocKey, setActiveDocKey] = useState(null);
   const activeDoc = activeDocKey ? FOOTER_DOCS[activeDocKey] : null;
+
+  const handleAdminRedirect = (e) => {
+    e.preventDefault();
+    if (typeof onNavigate === "function") {
+      onNavigate("admin");
+      return;
+    }
+    try {
+      window.history.pushState({}, "", "/admin");
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    } catch {
+      window.location.hash = "#/admin";
+    }
+  };
 
   return (
     <>
@@ -173,6 +187,20 @@ function Footer({ onNavigate }) {
               >
                 Terms &amp; Conditions
               </button>
+              <a
+                href="/admin"
+                onClick={handleAdminRedirect}
+                style={{
+                  color: "#D4A857",
+                  fontSize: "13.5px",
+                  fontWeight: 700,
+                  textDecoration: "underline",
+                  textUnderlineOffset: "4px",
+                  cursor: "pointer",
+                }}
+              >
+                Admin Login
+              </a>
             </div>
           </div>
         </div>
@@ -192,7 +220,20 @@ function Footer({ onNavigate }) {
           }}
         >
           <p style={{ margin: 0 }}>© 2026 StyleBharat. All rights reserved.</p>
-          <p style={{ margin: 0 }}>Made with ❤️ in India</p>
+          <div style={{ display: "flex", alignItems: "center", gap: "14px" }}>
+            <a
+              href="/admin"
+              onClick={handleAdminRedirect}
+              style={{
+                color: "#D4A857",
+                textDecoration: "none",
+                fontWeight: 700,
+              }}
+            >
+              Admin Login
+            </a>
+            <p style={{ margin: 0 }}>Made with ❤️ in India</p>
+          </div>
         </div>
       </footer>
 

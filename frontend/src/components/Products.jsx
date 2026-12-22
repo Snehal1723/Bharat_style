@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 
+// Fallback catalog items when no products prop is provided
 const FALLBACK_PRODUCTS = [
   {
     id: "fallback-1",
@@ -12,26 +13,29 @@ const FALLBACK_PRODUCTS = [
     description: "Minimal Collection",
     is_combo: false,
     pack_qty: 1,
-    pack_label: "",
+    pack_label: "from 1 pc",
   },
   {
     id: "fallback-combo-1",
-    name: "Customized Polo T-Shirts Combo",
+    name: "Customized Polo T-Shirts",
     price: 1522,
     mrp: 1620,
     category: "COMBO",
     stock: 15,
     image:
       "https://images.unsplash.com/photo-1618354691373-d851c5c3a990?w=700",
-    description: "Company Logo Print Combo",
+    description: "Company Logo Print",
     is_combo: true,
-    pack_qty: 2,
-    pack_label: "for 2 pcs",
+    pack_qty: 1,
+    pack_label: "from 1 pc",
   },
 ];
 
 const CARD_HEIGHTS = ["tall", "short", "medium"];
 
+/**
+ * Computes rounded percentage discount when MRP is higher than selling price.
+ */
 function getDiscountPct(price, mrp) {
   const p = Number(price);
   const m = Number(mrp);
@@ -39,6 +43,9 @@ function getDiscountPct(price, mrp) {
   return Math.round(((m - p) / m) * 100);
 }
 
+/**
+ * Renders the filterable product grid for StyleBharat Originals and Print on Demand.
+ */
 function Products({
   products = [],
   selectedCategory = "ALL",
@@ -96,22 +103,9 @@ function Products({
       <div className="products-heading">
         <div>
           <p className="eyebrow">FIND YOUR STYLE</p>
-          <h2>DISCOVER OUR DESIGNS &amp; COMBOS</h2>
-          <p>Explore single tees, combo packs,Bulk Orders or create something uniquely yours.</p>
+          <h2>PRINT ON DEMAND</h2>
+          <p>Order from 1 piece to bulk with custom logo or artwork printing.</p>
         </div>
-
-        <button
-          type="button"
-          className="view-all-btn"
-          onClick={() =>
-            handleCustomize({
-              name: "Classic White Custom Tee",
-              price: 499,
-            })
-          }
-        >
-          CREATE YOUR DESIGN →
-        </button>
       </div>
 
       {filteredProducts.length === 0 ? (
@@ -124,11 +118,7 @@ function Products({
             const outOfStock =
               typeof product.stock === "number" && product.stock <= 0;
             const discountPct = getDiscountPct(product.price, product.mrp);
-            const packText =
-              product.pack_label ||
-              (product.is_combo && product.pack_qty > 1
-                ? `for ${product.pack_qty} pcs`
-                : "");
+            const packText = product.pack_label || "from 1 pc";
 
             return (
               <article className="pinterest-card" key={product.id}>
@@ -162,7 +152,7 @@ function Products({
                 <div className="product-info">
                   <div>
                     <span>
-                      {product.is_combo ? "COMBO PACK" : product.category}
+                      {product.is_combo ? "PRINT ON DEMAND" : product.category}
                     </span>
                     <h3>{product.name}</h3>
                   </div>

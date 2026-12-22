@@ -25,7 +25,7 @@ function Categories({ selectedCategory = "ALL", onSelectCategory }) {
       <div className="section-heading">
         <div>
           <p className="eyebrow">FIND YOUR FIT</p>
-          <h2>SHOP BY CATEGORY</h2>
+          <h2>STYLEBHARAT ORIGINALS</h2>
         </div>
         <p>Styles made for everyone.</p>
       </div>
