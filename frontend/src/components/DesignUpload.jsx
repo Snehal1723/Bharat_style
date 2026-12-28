@@ -1,3 +1,13 @@
+import { useState } from "react";
+
+const ALLOWED_TYPES = [
+  "image/png",
+  "image/jpeg",
+  "image/webp",
+  "application/pdf",
+];
+const MAX_FILE_BYTES = 5 * 1024 * 1024;
+
 function formatFileSize(bytes = 0) {
   if (!bytes) return "";
   if (bytes < 1024) return `${bytes} B`;
@@ -13,10 +23,37 @@ function DesignUpload({
   onRemoveFile,
   previewContent,
 }) {
+  const [error, setError] = useState("");
+
   const isPdf =
     designFile &&
     (designFile.type === "application/pdf" ||
       designFile.name.toLowerCase().endsWith(".pdf"));
+
+  const handleValidatedChange = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    if (!ALLOWED_TYPES.includes(file.type)) {
+      setError("Please upload PNG, JPG, WEBP, or PDF.");
+      e.target.value = "";
+      return;
+    }
+
+    if (file.size > MAX_FILE_BYTES) {
+      setError("File size must be 5 MB or less.");
+      e.target.value = "";
+      return;
+    }
+
+    setError("");
+    onFileChange?.(e);
+  };
+
+  const handleClear = () => {
+    setError("");
+    onRemoveFile?.();
+  };
 
   return (
     <section className="custom-upload-section" aria-label="Upload Logo or Design">
@@ -33,7 +70,7 @@ function DesignUpload({
               ref={fileInputRef}
               type="file"
               accept=".png,.jpg,.jpeg,.webp,.pdf,image/png,image/jpeg,image/webp,application/pdf"
-              onChange={onFileChange}
+              onChange={handleValidatedChange}
               hidden
             />
 
@@ -50,12 +87,14 @@ function DesignUpload({
                 <button
                   type="button"
                   className="btn-outline"
-                  onClick={onRemoveFile}
+                  onClick={handleClear}
                 >
                   Remove
                 </button>
               )}
             </div>
+
+            {error && <p className="upload-error">{error}</p>}
 
             {designFile && (
               <div className="uploaded-file-meta">

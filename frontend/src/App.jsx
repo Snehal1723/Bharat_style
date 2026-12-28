@@ -24,14 +24,14 @@ function getCleanTarget() {
 
 function resolvePageFromLocation() {
   const target = getCleanTarget();
-  if (target === "customize") return "customize";
   if (target === "combo") return "combo";
+  if (target === "customize") return "customize";
   if (target === "cart") return "cart";
   if (target === "checkout") return "checkout";
   if (target === "admin") return "admin";
   if (
     target.startsWith("collection") ||
-    ["men", "women", "oversized", "combo"].includes(target)
+    ["men", "women", "oversized"].includes(target)
   ) {
     return "collection";
   }
@@ -45,8 +45,13 @@ function resolveCollectionFromLocation() {
   if (target === "collection/oversized" || target === "oversized") {
     return "OVERSIZED";
   }
-  if (target === "collection/combo" || target === "combo") return "COMBO";
+  if (target === "collection/combo") return "COMBO";
   return "ALL";
+}
+
+function getFileSignature(file) {
+  if (!file) return "no-file";
+  return `${file.name || "file"}:${file.size || 0}:${file.lastModified || 0}`;
 }
 
 export default function App() {
@@ -55,6 +60,7 @@ export default function App() {
     resolveCollectionFromLocation
   );
   const [catalogProducts, setCatalogProducts] = useState([]);
+  const [catalogError, setCatalogError] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCombo, setSelectedCombo] = useState(null);
 
@@ -73,35 +79,25 @@ export default function App() {
     size: "L",
     color: "Black",
     printPlacement: "Front Chest Print",
+    isCombo: false,
     file: null,
     preview: "",
   });
 
   const loadCatalog = useCallback(async () => {
     try {
+      setCatalogError("");
       const data = await fetchPublicProducts();
-      const list = Array.isArray(data) ? data : data.products || [];
+      const list = Array.isArray(data) ? data : data?.products || [];
       setCatalogProducts(list);
     } catch {
-      // Keep existing/fallback products if backend is unreachable
+      setCatalogError("Live catalogue sync unavailable; showing available items.");
     }
   }, []);
 
   useEffect(() => {
-    let active = true;
-    fetchPublicProducts()
-      .then((data) => {
-        if (!active) return;
-        const list = Array.isArray(data) ? data : data.products || [];
-        setCatalogProducts(list);
-      })
-      .catch(() => {
-        // Keep existing/fallback products if backend is unreachable
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
+    loadCatalog();
+  }, [loadCatalog]);
 
   useEffect(() => {
     try {
@@ -162,25 +158,24 @@ export default function App() {
     const upper = (category || "ALL").toUpperCase();
     const nextPath =
       upper === "ALL" ? "/collection" : `/collection/${upper.toLowerCase()}`;
-    const fallbackHash =
-      upper === "ALL" ? "/collection" : `/collection/${upper.toLowerCase()}`;
 
     setCollectionCategory(upper);
-    pushRoute(nextPath, fallbackHash);
+    pushRoute(nextPath, nextPath);
     setPage("collection");
     loadCatalog();
     window.scrollTo({ top: 0, behavior: "instant" });
   };
 
   const addToCart = (item) => {
+    const key = item.cartKey || `${item.name}-${Date.now()}`;
     setCart((prev) => {
-      const idx = prev.findIndex((x) => x.cartKey === item.cartKey);
+      const idx = prev.findIndex((x) => x.cartKey === key);
       if (idx > -1) {
         const copy = [...prev];
         copy[idx] = { ...copy[idx], qty: copy[idx].qty + (item.qty || 1) };
         return copy;
       }
-      return [...prev, { ...item, qty: item.qty || 1 }];
+      return [...prev, { ...item, cartKey: key, qty: item.qty || 1 }];
     });
   };
 
@@ -210,6 +205,18 @@ export default function App() {
     [cart]
   );
 
+  const comboProducts = useMemo(
+    () =>
+      catalogProducts.filter(
+        (p) =>
+          Boolean(p?.is_combo) ||
+          Boolean(p?.isCombo) ||
+          String(p?.category || "").toUpperCase() === "COMBO" ||
+          Number(p?.pack_qty || 0) > 1
+      ),
+    [catalogProducts]
+  );
+
   return (
     <div className="simple-app">
       <Navbar
@@ -220,10 +227,24 @@ export default function App() {
         onNavigate={navigateTo}
       />
 
+      {catalogError && page !== "admin" && (
+        <div className="bs-admin-banner warning" role="status">
+          {catalogError}{" "}
+          <button
+            type="button"
+            className="reset-filter-btn"
+            onClick={loadCatalog}
+          >
+            Retry
+          </button>
+        </div>
+      )}
+
       <main className="standalone-page-view" key={`${page}-${collectionCategory}`}>
         {page === "home" && (
           <Home
             products={catalogProducts}
+            combos={comboProducts}
             searchQuery={searchQuery}
             onNavigate={navigateTo}
             onOpenCollection={openCollection}
@@ -232,13 +253,14 @@ export default function App() {
               navigateTo("combo");
             }}
             onAddProduct={(product) => {
+              const sizeLabel = product.selectedSize || product.size || "L";
               addToCart({
-                cartKey: `catalog-${product.id}`,
+                cartKey: `catalog-${product.id}-${sizeLabel}`,
                 name: product.is_combo
                   ? `${product.name} (${
                       product.pack_label || `for ${product.pack_qty || 2} pcs`
                     })`
-                  : `${product.name} (L)`,
+                  : `${product.name} (${sizeLabel})`,
                 price: product.price,
                 isCustom: false,
                 image: product.image,
@@ -247,13 +269,50 @@ export default function App() {
               navigateTo("cart");
             }}
             onStartCustomize={(product) => {
+              const isCombo = Boolean(product?.isCombo || product?.is_combo);
+              setSelectedCombo(isCombo ? product : null);
               setCustomDraft((prev) => ({
                 ...prev,
                 teeName: product.name,
                 basePrice: product.price,
+                image: product.image || prev.image,
+                isCombo,
               }));
-              navigateTo("customize");
+              navigateTo(isCombo ? "combo" : "customize");
             }}
+          />
+        )}
+
+        {page === "collection" && (
+          <CollectionPage
+            products={catalogProducts}
+            category={collectionCategory}
+            onSelectCategory={openCollection}
+            onAddToCart={(tee) => {
+              const sizeLabel = tee.selectedSize || tee.size || "L";
+              addToCart({
+                cartKey: `${tee.id}-${sizeLabel}`,
+                name: `${tee.name} (${sizeLabel})`,
+                price: tee.price,
+                isCustom: false,
+                image: tee.image,
+                qty: 1,
+              });
+              navigateTo("cart");
+            }}
+            onCustomizeTee={(tee) => {
+              const isCombo = Boolean(tee?.is_combo || tee?.isCombo);
+              setSelectedCombo(isCombo ? tee : null);
+              setCustomDraft((prev) => ({
+                ...prev,
+                teeName: tee.name,
+                basePrice: tee.price,
+                size: tee.size || prev.size,
+                isCombo,
+              }));
+              navigateTo(isCombo ? "combo" : "customize");
+            }}
+            onBackHome={() => navigateTo("home")}
           />
         )}
 
@@ -264,58 +323,24 @@ export default function App() {
               addToCart(item);
               navigateTo("cart");
             }}
-            onCustomizeWithCombo={(comboItem) => {
-              setCustomDraft((prev) => ({
-                ...prev,
-                teeName: comboItem.name,
-                basePrice: Math.round(
-                  Number(comboItem.price || 499) /
-                    Math.max(1, Number(comboItem.pack_qty || 1))
-                ),
-                color: comboItem.color || prev.color,
-              }));
-              navigateTo("customize");
-            }}
-            onBackHome={() => navigateTo("home")}
-          />
-        )}
-
-        {page === "collection" && (
-          <CollectionPage
-            products={catalogProducts}
-            category={collectionCategory}
-            onSelectCategory={openCollection}
-            onAddToCart={(tee) => {
-              addToCart({
-                cartKey: `${tee.id}-${tee.selectedSize}`,
-                name: `${tee.name} (${tee.selectedSize})`,
-                price: tee.price,
-                isCustom: false,
-                image: tee.image,
-                qty: 1,
-              });
-              navigateTo("cart");
-            }}
-            onCustomizeTee={(tee) => {
-              setCustomDraft((prev) => ({
-                ...prev,
-                teeName: tee.name,
-                basePrice: tee.price,
-                size: tee.size || prev.size,
-              }));
-              navigateTo("customize");
-            }}
-            onBackHome={() => navigateTo("home")}
           />
         )}
 
         {page === "customize" && (
           <CustomizePage
+            products={catalogProducts}
+            combos={comboProducts}
+            selectedCombo={selectedCombo}
             draft={customDraft}
             setDraft={setCustomDraft}
-            onAddCustomToCart={() => {
+            onAddToCart={(item) => {
+              addToCart(item);
+              navigateTo("cart");
+            }}
+            onAddCustomToCart={(meta) => {
               const printFee = customDraft.file ? 149 : 0;
-              const finalPrice = customDraft.basePrice + printFee;
+              const finalPrice =
+                meta?.price || Number(customDraft.basePrice || 499) + printFee;
               const fileLabel = customDraft.file
                 ? customDraft.file.name
                 : "No print file";
@@ -323,18 +348,21 @@ export default function App() {
               addToCart({
                 cartKey: [
                   customDraft.teeName,
-                  customDraft.size,
+                  meta?.sizeSummary || customDraft.size,
                   customDraft.color,
                   customDraft.printPlacement,
-                  fileLabel,
+                  getFileSignature(customDraft.file),
                 ].join("__"),
-                name: `${customDraft.teeName} (${customDraft.color}, ${customDraft.size})`,
+                name: `${customDraft.teeName} (${customDraft.color}, ${
+                  meta?.sizeSummary || customDraft.size
+                })`,
                 price: finalPrice,
                 isCustom: true,
+                isBulk: Boolean(meta?.isCombo),
                 printPlacement: customDraft.printPlacement,
                 designName: fileLabel,
                 image: customDraft.preview || "",
-                qty: 1,
+                qty: meta?.qty || 1,
               });
               navigateTo("cart");
             }}

@@ -1,62 +1,34 @@
-import { useState } from "react";
-import BrandLogo from "./BrandLogo";
-
 function Navbar({
-  activePage = "home",
+  activePage,
   cartCount = 0,
   searchQuery = "",
   onSearchChange,
   onNavigate,
 }) {
-  const [menuOpen, setMenuOpen] = useState(false);
-  const [localSearch, setLocalSearch] = useState("");
-
-  const currentSearch = onSearchChange ? searchQuery : localSearch;
-
-  const updateSearch = (val) => {
-    if (onSearchChange) {
-      onSearchChange(val);
-    } else {
-      setLocalSearch(val);
-    }
-  };
-
-  const go = (page, e) => {
-    e?.preventDefault();
-    setMenuOpen(false);
-    onNavigate?.(page);
-  };
-
-  const handleSearch = (e) => {
+  const go = (e, page) => {
     e.preventDefault();
-    setMenuOpen(false);
-    onNavigate?.("home");
-    setTimeout(() => {
-      document.getElementById("shop")?.scrollIntoView({ behavior: "smooth" });
-    }, 60);
+    onNavigate?.(page);
   };
 
   return (
     <header className="shopping-navbar">
       <div className="navbar-main">
-        <a
-          href="/"
-          className="brand-logo"
-          aria-label="StyleBharat Home"
-          onClick={(e) => go("home", e)}
-        >
-          <BrandLogo showTagline />
+        <a href="/" className="brand-logo" onClick={(e) => go(e, "home")}>
+          <span className="sb-brand-lockup">
+            <span className="sb-brand-text">
+              <strong>STYLEBHARAT</strong>
+              <small>CUSTOM STUDIO</small>
+            </span>
+          </span>
         </a>
 
-        <form className="navbar-search" onSubmit={handleSearch}>
-          <span className="search-icon" aria-hidden="true">
-            ⌕
-          </span>
+        <form className="navbar-search" onSubmit={(e) => e.preventDefault()}>
+          <span className="search-icon">🔍</span>
           <input
-            type="text"
+            type="search"
+            value={searchQuery}
+            onChange={(e) => onSearchChange?.(e.target.value)}
             placeholder="Search T-shirts and designs..."
-            value={currentSearch}
-            onChange={(e) => updateSearch(e.target.value)}
           />
           <button type="submit">SEARCH</button>
         </form>
@@ -64,67 +36,49 @@ function Navbar({
         <div className="navbar-actions">
           <button
             type="button"
-            className={`nav-action ${activePage === "customize" ? "active-nav" : ""}`}
-            onClick={(e) => go("customize", e)}
+            className="nav-cart-pill"
+            onClick={() => onNavigate?.("cart")}
           >
-            <span>Customize Page</span>
+            Cart ({cartCount})
           </button>
-
           <button
             type="button"
-            className={`nav-action nav-cart-pill ${activePage === "cart" ? "active-nav" : ""}`}
-            onClick={(e) => go("cart", e)}
+            className="btn-primary login-button"
+            onClick={() => onNavigate?.("checkout")}
           >
-            <span>Cart Page ({cartCount})</span>
-          </button>
-
-          <button
-            type="button"
-            className={`login-button ${activePage === "checkout" ? "active-nav" : ""}`}
-            onClick={(e) => go("checkout", e)}
-          >
-            <span>Checkout Page →</span>
+            Checkout →
           </button>
         </div>
-
-        <button
-          type="button"
-          className="mobile-menu-btn"
-          onClick={() => setMenuOpen(!menuOpen)}
-          aria-label="Toggle menu"
-        >
-          {menuOpen ? "✕" : "☰"}
-        </button>
       </div>
 
-      <nav className={`navbar-categories ${menuOpen ? "active" : ""}`}>
+      <nav className="navbar-categories" aria-label="Main navigation">
         <a
           href="/"
           className={activePage === "home" ? "active-link" : ""}
-          onClick={(e) => go("home", e)}
+          onClick={(e) => go(e, "home")}
         >
           Home
         </a>
         <a
           href="/customize"
           className={activePage === "customize" ? "active-link" : ""}
-          onClick={(e) => go("customize", e)}
+          onClick={(e) => go(e, "customize")}
         >
           Customize Tee
         </a>
         <a
-          href="/cart"
-          className={activePage === "cart" ? "active-link" : ""}
-          onClick={(e) => go("cart", e)}
+          href="/combo"
+          className={activePage === "combo" ? "active-link" : ""}
+          onClick={(e) => go(e, "combo")}
         >
-          Cart ({cartCount})
+          Combo Studio
         </a>
         <a
-          href="/checkout"
-          className={activePage === "checkout" ? "active-link" : ""}
-          onClick={(e) => go("checkout", e)}
+          href="/collection"
+          className={activePage === "collection" ? "active-link" : ""}
+          onClick={(e) => go(e, "collection")}
         >
-          Checkout
+          Collection
         </a>
       </nav>
     </header>

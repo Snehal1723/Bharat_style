@@ -1,6 +1,6 @@
 import logoImg from "../assets/stylebharat-logo.jpeg";
 
-function BrandLogo({ showTagline = false, compact = false }) {
+function BrandLogo({ showTagline = false, compact = false, showText = false }) {
   return (
     <span className={`sb-brand-lockup ${compact ? "is-compact" : ""}`}>
       <span className="sb-logo-frame">
@@ -10,10 +10,12 @@ function BrandLogo({ showTagline = false, compact = false }) {
           className="sb-logo-img"
         />
       </span>
-      <span className="sb-brand-text">
-        <strong>STYLEBHARAT</strong>
-        {showTagline && <small>WEAR YOUR IDENTITY</small>}
-      </span>
+      {showText && (
+        <span className="sb-brand-text">
+          <strong>STYLEBHARAT</strong>
+          {showTagline && <small>WEAR YOUR IDENTITY</small>}
+        </span>
+      )}
     </span>
   );
 }

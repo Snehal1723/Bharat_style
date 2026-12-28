@@ -97,7 +97,7 @@ function Products({
         <div>
           <p className="eyebrow">FIND YOUR STYLE</p>
           <h2>DISCOVER OUR DESIGNS &amp; COMBOS</h2>
-          <p>Explore single tees, combo packs,Bulk Orders or create something uniquely yours.</p>
+          <p>Explore single tees, combo packs, bulk orders, or create something uniquely yours.</p>
         </div>
 
         <button
@@ -120,7 +120,7 @@ function Products({
         </div>
       ) : (
         <div className="pinterest-grid">
-          {filteredProducts.map((product) => {
+          {filteredProducts.map((product, idx) => {
             const outOfStock =
               typeof product.stock === "number" && product.stock <= 0;
             const discountPct = getDiscountPct(product.price, product.mrp);
@@ -131,9 +131,12 @@ function Products({
                 : "");
 
             return (
-              <article className="pinterest-card" key={product.id}>
+              <article
+                className="pinterest-card"
+                key={`${product.id || product.name}-${idx}`}
+              >
                 <div className={`product-image ${product.height}`}>
-                  <img src={product.image} alt={product.name} />
+                  <img src={product.image} alt={product.name} loading="lazy" />
 
                   {discountPct > 0 && (
                     <span className="combo-off-badge">{discountPct}% OFF</span>

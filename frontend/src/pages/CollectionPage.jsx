@@ -15,6 +15,14 @@ const LOGO_SPOTS = [
   { name: "Full front", left: "50%", top: "52%", scale: 1.2 },
 ];
 
+function getDedupKey(item = {}) {
+  const name = String(item?.name || "").trim().toLowerCase();
+  const cat = String(item?.category || "").trim().toLowerCase();
+  const price = Number(item?.price || 0);
+  if (name) return `${name}::${cat}::${price}`;
+  return String(item?.id || "");
+}
+
 function extractPhotos(row = {}) {
   const list = [];
   if (Array.isArray(row.images)) {
@@ -58,6 +66,8 @@ function normalizeBackendProduct(row) {
     id: row.id || `tee-${Math.random().toString(36).slice(2, 8)}`,
     name: row.name || "StyleBharat Tee",
     category,
+    is_combo: Boolean(row.is_combo) || category === "COMBO",
+    pack_qty: Number(row.pack_qty || (category === "COMBO" ? 2 : 1)),
     price: Number(row.price) || 499,
     sizes:
       Array.isArray(row.sizes) && row.sizes.length ? row.sizes : DEFAULT_SIZES,
@@ -259,7 +269,11 @@ function CollectionLogoModal({ tee, initialSize, onClose, onAddToCart }) {
             placeholder="Optional text"
             value={customText}
             onChange={(e) => setCustomText(e.target.value)}
-            style={{ padding: "8px", borderRadius: "6px", border: "1px solid #cbd5e1" }}
+            style={{
+              padding: "8px",
+              borderRadius: "6px",
+              border: "1px solid #cbd5e1",
+            }}
           />
 
           <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
@@ -283,10 +297,7 @@ function CollectionLogoModal({ tee, initialSize, onClose, onAddToCart }) {
                 </option>
               ))}
             </select>
-            <button
-              type="button"
-              onClick={() => setQty((q) => Math.max(1, q - 1))}
-            >
+            <button type="button" onClick={() => setQty((q) => Math.max(1, q - 1))}>
               −
             </button>
             <strong>{qty}</strong>
@@ -483,16 +494,16 @@ function CollectionPage({
     const localItems = Array.isArray(adminPhotos)
       ? adminPhotos.map(normalizeBackendProduct)
       : [];
-    const combined = [...localItems, ...propItems, ...fetchedTees];
 
+    // Backend/prop items first so local fallback cannot duplicate them
+    const combined = [...fetchedTees, ...propItems, ...localItems];
     const seen = new Set();
     const deduped = [];
     for (const item of combined) {
-      const key = String(item.id || `${item.name}-${item.price}`);
-      if (!seen.has(key)) {
-        seen.add(key);
-        deduped.push(item);
-      }
+      const key = getDedupKey(item);
+      if (!key || seen.has(key)) continue;
+      seen.add(key);
+      deduped.push(item);
     }
     return deduped;
   }, [products, fetchedTees, adminPhotos]);
@@ -541,7 +552,7 @@ function CollectionPage({
 
         <div className="collection-filter-controls">
           <div className="collection-tabs" role="tablist" aria-label="Categories">
-            {["ALL", "MEN", "WOMEN", "OVERSIZED"].map((tab) => (
+            {["ALL", "MEN", "WOMEN", "OVERSIZED", "COMBO"].map((tab) => (
               <button
                 key={tab}
                 type="button"
@@ -586,7 +597,7 @@ function CollectionPage({
         <div className="collection-grid">
           {visibleTees.map((tee) => (
             <CollectionCard
-              key={tee.id}
+              key={getDedupKey(tee)}
               tee={tee}
               activeSize={getChosenSize(tee)}
               onSelectSize={handleSelectSize}
