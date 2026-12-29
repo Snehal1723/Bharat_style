@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from "react";
-import PromoBannerSlideshow from "../components/PromoBannerSlideshow";
+import { useEffect, useMemo, useRef, useState } from "react";
+import Hero from "../components/Hero";
 import Categories from "../components/Categories";
+import Products from "../components/Products";
 
 // Storage key and event used to sync media uploaded from the Admin panel
 const ADMIN_MEDIA_KEY = "stylebharat_admin_media_v1";
@@ -169,20 +170,22 @@ function PieceLogoModal({ product, onClose, onAddToCart }) {
   };
 
   return (
-    <article
-      className="pinterest-card"
+    <div
+      onClick={onClose}
       style={{
-        cursor: "pointer",
-        background: "#ffffff",
-        border: "1px solid #e7e2d8",
-        borderRadius: "14px",
-        overflow: "hidden",
+        position: "fixed",
+        inset: 0,
+        background: "rgba(15, 23, 42, 0.55)",
         display: "flex",
-        flexDirection: "column",
+        alignItems: "center",
+        justifyContent: "center",
+        zIndex: 1300,
+        padding: "16px",
+        overflowY: "auto",
       }}
-      onClick={() => onItemAction(item)}
     >
       <div
+        onClick={(e) => e.stopPropagation()}
         style={{
           width: "100%",
           maxWidth: "740px",
@@ -461,25 +464,27 @@ function PieceLogoModal({ product, onClose, onAddToCart }) {
  */
 function Home({
   products = [],
-  combos = [],
-  slides = PROMO_BANNERS,
-  searchQuery = "",
   onNavigate,
   onOpenCollection,
   onAddProduct,
   onStartCustomize,
   onSelectCombo,
+  searchQuery = "",
 }) {
   const [selectedCategory, setSelectedCategory] = useState("ALL");
-  const [customFilter, setCustomFilter] = useState("ALL");
+  const [activeView, setActiveView] = useState("ALL");
   const [adminPhotos, setAdminPhotos] = useState(() => getSavedAdminPhotos());
   const [logoTargetItem, setLogoTargetItem] = useState(null);
 
   // Sync admin-uploaded media across tabs and in-app events
   useEffect(() => {
-    const syncPhotos = () => setAdminPhotos(getSavedAdminPhotos());
+    const syncPhotos = () => {
+      setAdminPhotos(getSavedAdminPhotos());
+    };
+
     window.addEventListener(MEDIA_UPDATED_EVENT, syncPhotos);
     window.addEventListener("storage", syncPhotos);
+
     return () => {
       window.removeEventListener(MEDIA_UPDATED_EVENT, syncPhotos);
       window.removeEventListener("storage", syncPhotos);
@@ -516,9 +521,9 @@ function Home({
       singleCatalogueProducts: singles,
       printOnDemandProducts: unifiedPod,
     };
-  }, [products, combos, adminPhotos]);
+  }, [products, adminPhotos]);
 
-  const handleSelectCategory = (cat) => {
+  const handleCategorySelect = (cat) => {
     const upper = (cat || "ALL").toUpperCase();
     const slugPath =
       upper === "ALL" ? "/collection" : `/collection/${upper.toLowerCase()}`;
