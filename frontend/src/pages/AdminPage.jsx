@@ -12,7 +12,9 @@ import {
 
 const TOKEN_KEY = "bharat_style_admin_token_v1";
 const ADMIN_MEDIA_KEY = "stylebharat_admin_media_v1";
+const ADMIN_CATEGORIES_KEY = "stylebharat_admin_categories_v1";
 const MEDIA_UPDATED_EVENT = "stylebharat:media-updated";
+const CATEGORIES_UPDATED_EVENT = "stylebharat:categories-updated";
 const MERCHANT_UPI_ID = "stylebharat@upi";
 const MERCHANT_NAME = "STYLEBHARAT";
 
@@ -529,16 +531,48 @@ function buildCalculatedSlabs(baseRate, slabs, forceAll = false) {
   });
 }
 
+function getSavedCategories() {
+  try {
+    const raw = localStorage.getItem(ADMIN_CATEGORIES_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed)
+      ? parsed.map((c) => String(c || "").trim().toUpperCase()).filter(Boolean)
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveCategories(list) {
+  const normalized = Array.from(
+    new Set(
+      (Array.isArray(list) ? list : [])
+        .map((c) => String(c || "").trim().toUpperCase())
+        .filter(Boolean)
+    )
+  );
+  try {
+    localStorage.setItem(ADMIN_CATEGORIES_KEY, JSON.stringify(normalized));
+  } catch {
+    // Ignore storage quota errors
+  }
+  window.dispatchEvent(
+    new CustomEvent(CATEGORIES_UPDATED_EVENT, { detail: normalized })
+  );
+  return normalized;
+}
+
 function createInitialComboForm() {
   const defaultMinPcs = 2;
   const defaultBaseRate = 761;
   const slabs = buildCalculatedSlabs(defaultBaseRate, INITIAL_SLAB_CONFIG);
   return {
     name: "",
+    category: "",
     base_rate: String(defaultBaseRate),
     price: String(defaultBaseRate * defaultMinPcs),
     mrp: "1620",
-    stock: "15",
+    stock: "",
     pack_qty: String(defaultMinPcs),
     pack_label: `for ${defaultMinPcs} pcs`,
     min_pcs: String(defaultMinPcs),
@@ -556,10 +590,10 @@ function createInitialComboForm() {
 
 const EMPTY_SINGLE_PRODUCT = {
   name: "",
-  category: "MEN",
+  category: "",
   price: "",
   mrp: "",
-  stock: "20",
+  stock: "",
   images: [],
   description: "",
 };
@@ -1142,6 +1176,76 @@ function PhotoGalleryPicker({ inputRef, images = [], onFilesSelected, onRemoveAt
   );
 }
 
+function CategorySelectWithAdd({
+  value,
+  onChange,
+  categories,
+  onAddCategory,
+  placeholder = "Add new category & press +",
+}) {
+  const [draftCat, setDraftCat] = useState("");
+
+  const handleAdd = () => {
+    const cleaned = String(draftCat || "").trim().toUpperCase();
+    if (!cleaned) return;
+    onAddCategory(cleaned);
+    onChange(cleaned);
+    setDraftCat("");
+  };
+
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
+      <select
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        style={{
+          height: "32px",
+          padding: "0 8px",
+          borderRadius: "6px",
+          border: "1px solid #cbd5e1",
+          background: "#ffffff",
+        }}
+      >
+        <option value="">Select category</option>
+        {categories.map((cat) => (
+          <option key={cat} value={cat}>
+            {cat}
+          </option>
+        ))}
+      </select>
+
+      <div style={{ display: "flex", gap: "6px" }}>
+        <input
+          value={draftCat}
+          onChange={(e) => setDraftCat(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              handleAdd();
+            }
+          }}
+          placeholder={placeholder}
+          style={{
+            flex: 1,
+            height: "30px",
+            padding: "0 8px",
+            borderRadius: "6px",
+            border: "1px solid #cbd5e1",
+            fontSize: "12px",
+          }}
+        />
+        <button
+          type="button"
+          className="erp-btn erp-btn-sm erp-btn-gold"
+          onClick={handleAdd}
+        >
+          + Add
+        </button>
+      </div>
+    </div>
+  );
+}
+
 function AdminPage({ onGoHome }) {
   const [tokenInput, setTokenInput] = useState(
     () => sessionStorage.getItem(TOKEN_KEY) || import.meta.env.VITE_ADMIN_TOKEN || ""
@@ -1157,6 +1261,7 @@ function AdminPage({ onGoHome }) {
 
   const [orders, setOrders] = useState([]);
   const [products, setProducts] = useState(() => mergeProductsWithCache([]));
+  const [categories, setCategories] = useState(() => getSavedCategories());
 
   const [singleForm, setSingleForm] = useState(EMPTY_SINGLE_PRODUCT);
   const [comboForm, setComboForm] = useState(() => createInitialComboForm());
@@ -1178,6 +1283,14 @@ function AdminPage({ onGoHome }) {
 
   const notify = (msg) => setToast(msg);
 
+  const handleAddCategory = (rawCategory) => {
+    const cleaned = String(rawCategory || "").trim().toUpperCase();
+    if (!cleaned) return;
+    const updated = saveCategories([...categories, cleaned]);
+    setCategories(updated);
+    notify(`Category "${cleaned}" added.`);
+  };
+
   const syncWithApi = async (tok = adminToken) => {
     setSyncing(true);
     try {
@@ -1187,6 +1300,13 @@ function AdminPage({ onGoHome }) {
       ]);
       const apiOrders = Array.isArray(ordRes) ? ordRes : ordRes.orders || [];
       const apiProducts = Array.isArray(prodRes) ? prodRes : prodRes.products || [];
+
+      const derivedCats = apiProducts
+        .map((p) => String(p?.category || "").trim().toUpperCase())
+        .filter((c) => c && c !== "COMBO");
+      if (derivedCats.length > 0) {
+        setCategories((prev) => saveCategories([...prev, ...derivedCats]));
+      }
 
       setOrders(apiOrders);
       setProducts(mergeProductsWithCache(apiProducts));
@@ -1379,44 +1499,6 @@ function AdminPage({ onGoHome }) {
     });
   };
 
-  const handleSlabRateChange = (idx, val) => {
-    const numRate = Math.max(1, Number(val || 1));
-    setComboForm((prev) => {
-      const minVal = Math.max(2, Number(prev.min_pcs || 2));
-      if (idx === 0) {
-        return {
-          ...prev,
-          base_rate: String(numRate),
-          price: String(numRate * minVal),
-          bulk_slabs: buildCalculatedSlabs(numRate, prev.bulk_slabs),
-        };
-      }
-      const nextSlabs = prev.bulk_slabs.map((slab, i) =>
-        i === idx ? { ...slab, rate: numRate, manual: true } : slab
-      );
-      return { ...prev, bulk_slabs: nextSlabs };
-    });
-  };
-
-  const handleSlabDiscountChange = (idx, rawPct) => {
-    const pct = Math.min(99, Math.max(0, Number(rawPct || 0)));
-    setComboForm((prev) => {
-      const baseRate = Math.max(1, Number(prev.base_rate || prev.bulk_slabs?.[0]?.rate || 1));
-      const nextSlabs = prev.bulk_slabs.map((slab, i) => {
-        if (i !== idx) return slab;
-        const calcRate = idx === 0 ? baseRate : computeSlabRate(baseRate, pct);
-        return {
-          ...slab,
-          discountPct: pct,
-          rate: calcRate,
-          discountText: pct > 0 ? `${pct}% less` : "Pack rate",
-          manual: false,
-        };
-      });
-      return { ...prev, bulk_slabs: nextSlabs };
-    });
-  };
-
   const handleResetAutoSlabs = () => {
     setComboForm((prev) => {
       const minVal = Math.max(2, Number(prev.min_pcs || 2));
@@ -1464,17 +1546,21 @@ function AdminPage({ onGoHome }) {
     e.preventDefault();
     const price = Number(singleForm.price);
     const mrpVal = singleForm.mrp ? Number(singleForm.mrp) : null;
-    const stock = Math.max(0, Number(singleForm.stock || 0));
+    const stock = Math.max(0, Number(singleForm.stock === "" ? 0 : singleForm.stock));
+    const categoryVal = String(singleForm.category || "").trim().toUpperCase();
 
-    if (!singleForm.name.trim() || Number.isNaN(price) || price <= 0) {
-      notify("Enter single T-shirt name and valid price.");
+    if (!singleForm.name.trim() || !categoryVal || Number.isNaN(price) || price <= 0) {
+      notify("Enter single T-shirt name, category, and valid price.");
       return;
     }
+
+    const updatedCats = saveCategories([...categories, categoryVal]);
+    setCategories(updatedCats);
 
     const gallery = [...singleForm.images];
     const payload = {
       name: singleForm.name.trim(),
-      category: singleForm.category,
+      category: categoryVal,
       price,
       mrp: mrpVal && mrpVal > price ? mrpVal : null,
       stock,
@@ -1488,7 +1574,7 @@ function AdminPage({ onGoHome }) {
 
     try {
       await persistCreatedItem(payload, "Saved Single Item");
-      setSingleForm(EMPTY_SINGLE_PRODUCT);
+      setSingleForm({ ...EMPTY_SINGLE_PRODUCT, category: categoryVal });
       if (singleImageRef.current) singleImageRef.current.value = "";
     } catch (err) {
       notify(err.message || "Error adding single catalogue item.");
@@ -1501,18 +1587,23 @@ function AdminPage({ onGoHome }) {
     const computedDefaultPrice = Number(comboForm.bulk_slabs?.[0]?.rate || 1) * minPcs;
     const price = Number(comboForm.price || computedDefaultPrice);
     const mrpVal = comboForm.mrp ? Number(comboForm.mrp) : null;
-    const stock = Math.max(0, Number(comboForm.stock || 0));
+    const stock = Math.max(0, Number(comboForm.stock === "" ? 0 : comboForm.stock));
     const packLabel = comboForm.pack_label.trim() || `for ${minPcs} pcs`;
+    const comboCategory = String(comboForm.category || "COMBO").trim().toUpperCase() || "COMBO";
 
     if (!comboForm.name.trim() || Number.isNaN(price) || price <= 0) {
       notify("Enter combo pack name and valid price.");
       return;
     }
 
+    if (comboCategory !== "COMBO") {
+      setCategories((prev) => saveCategories([...prev, comboCategory]));
+    }
+
     const gallery = [...comboForm.images];
     const payload = {
       name: comboForm.name.trim(),
-      category: "COMBO",
+      category: comboCategory,
       price,
       mrp: mrpVal && mrpVal > price ? mrpVal : null,
       stock,
@@ -1681,7 +1772,7 @@ function AdminPage({ onGoHome }) {
               type="password"
               value={tokenInput}
               onChange={(e) => setTokenInput(e.target.value)}
-              placeholder="Access token (e.g. bharat123)"
+              placeholder="Access token"
               required
               style={{ height: "34px", padding: "0 10px", borderRadius: "7px", border: "1px solid #cbd5e1" }}
             />
@@ -1857,24 +1948,21 @@ function AdminPage({ onGoHome }) {
                     <input
                       value={singleForm.name}
                       onChange={(e) => setSingleForm((p) => ({ ...p, name: e.target.value }))}
-                      placeholder="e.g. Classic Crew Tee"
+                      placeholder="Product title"
                       required
                       style={{ height: "32px", padding: "0 9px", borderRadius: "6px", border: "1px solid #cbd5e1" }}
                     />
                   </label>
 
-                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(120px, 1fr))", gap: "8px" }}>
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: "8px" }}>
                     <label style={{ display: "flex", flexDirection: "column", gap: "4px", fontSize: "12px", fontWeight: 600 }}>
                       <span>Category</span>
-                      <select
+                      <CategorySelectWithAdd
                         value={singleForm.category}
-                        onChange={(e) => setSingleForm((p) => ({ ...p, category: e.target.value }))}
-                        style={{ height: "32px", padding: "0 8px", borderRadius: "6px", border: "1px solid #cbd5e1" }}
-                      >
-                        <option value="MEN">MEN</option>
-                        <option value="WOMEN">WOMEN</option>
-                        <option value="OVERSIZED">OVERSIZED</option>
-                      </select>
+                        onChange={(cat) => setSingleForm((p) => ({ ...p, category: cat }))}
+                        categories={categories}
+                        onAddCategory={handleAddCategory}
+                      />
                     </label>
                     <label style={{ display: "flex", flexDirection: "column", gap: "4px", fontSize: "12px", fontWeight: 600 }}>
                       <span>Price (₹)</span>
@@ -1883,18 +1971,19 @@ function AdminPage({ onGoHome }) {
                         min="1"
                         value={singleForm.price}
                         onChange={(e) => setSingleForm((p) => ({ ...p, price: e.target.value }))}
-                        placeholder="599"
+                        placeholder="Price"
                         required
                         style={{ height: "32px", padding: "0 9px", borderRadius: "6px", border: "1px solid #cbd5e1" }}
                       />
                     </label>
                     <label style={{ display: "flex", flexDirection: "column", gap: "4px", fontSize: "12px", fontWeight: 600 }}>
-                      <span>Stock</span>
+                      <span>Stock (Manual)</span>
                       <input
                         type="number"
                         min="0"
                         value={singleForm.stock}
                         onChange={(e) => setSingleForm((p) => ({ ...p, stock: e.target.value }))}
+                        placeholder="Enter stock qty"
                         style={{ height: "32px", padding: "0 9px", borderRadius: "6px", border: "1px solid #cbd5e1" }}
                       />
                     </label>
@@ -1925,13 +2014,22 @@ function AdminPage({ onGoHome }) {
                     <input
                       value={comboForm.name}
                       onChange={(e) => setComboForm((p) => ({ ...p, name: e.target.value }))}
-                      placeholder="e.g. Polo Combo Pack"
+                      placeholder="Combo title"
                       required
                       style={{ height: "32px", padding: "0 9px", borderRadius: "6px", border: "1px solid #cbd5e1" }}
                     />
                   </label>
 
-                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(110px, 1fr))", gap: "8px" }}>
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: "8px" }}>
+                    <label style={{ display: "flex", flexDirection: "column", gap: "4px", fontSize: "12px", fontWeight: 600 }}>
+                      <span>Category</span>
+                      <CategorySelectWithAdd
+                        value={comboForm.category}
+                        onChange={(cat) => setComboForm((p) => ({ ...p, category: cat }))}
+                        categories={categories}
+                        onAddCategory={handleAddCategory}
+                      />
+                    </label>
                     <label style={{ display: "flex", flexDirection: "column", gap: "4px", fontSize: "12px", fontWeight: 600 }}>
                       <span>Min Pcs</span>
                       <input
@@ -1954,12 +2052,13 @@ function AdminPage({ onGoHome }) {
                       />
                     </label>
                     <label style={{ display: "flex", flexDirection: "column", gap: "4px", fontSize: "12px", fontWeight: 600 }}>
-                      <span>Stock</span>
+                      <span>Stock (Manual)</span>
                       <input
                         type="number"
                         min="0"
                         value={comboForm.stock}
                         onChange={(e) => setComboForm((p) => ({ ...p, stock: e.target.value }))}
+                        placeholder="Enter stock qty"
                         style={{ height: "32px", padding: "0 9px", borderRadius: "6px", border: "1px solid #cbd5e1" }}
                       />
                     </label>
@@ -2076,7 +2175,7 @@ function AdminPage({ onGoHome }) {
                           <div>
                             <div style={{ fontWeight: 600 }}>{prod.name}</div>
                             <div className="erp-sub">
-                              COMBO · {formatINR(prod.price)} · Stock: {prod.stock ?? 0}
+                              {prod.category} · {formatINR(prod.price)} · Stock: {prod.stock ?? 0}
                             </div>
                           </div>
                         </div>

@@ -2,97 +2,21 @@ import { useEffect, useMemo, useState } from "react";
 import PromoBannerSlideshow from "../components/PromoBannerSlideshow";
 import Categories from "../components/Categories";
 
+// Storage key and event used to sync media uploaded from the Admin panel
 const ADMIN_MEDIA_KEY = "stylebharat_admin_media_v1";
 const MEDIA_UPDATED_EVENT = "stylebharat:media-updated";
 
-const PROMO_BANNERS = [
-  {
-    id: "sb-men-1",
-    badge: "MEN · HEAVYWEIGHT EDIT",
-    title: "MEN'S CUSTOM TEES & POLO COMBOS",
-    subtitle:
-      "Structured shoulders, crisp chest logos, and bulk crew packs built for daily wear.",
-    ctaLabel: "Shop Men →",
-    target: "collection",
-    category: "MEN",
-    image:
-      "https://images.unsplash.com/photo-1521572163474-6864f9cf17ab?auto=format&fit=crop&w=1600&q=85",
-    objectPosition: "center 22%",
-    partnerText: "MEN · 240 GSM COTTON",
-    poweredBy: "STYLEBHARAT STUDIO",
-    rightBadge: "CHEST & BACK PRINT",
-  },
-  {
-    id: "sb-women-1",
-    badge: "WOMEN · RELAXED & CROPPED FIT",
-    title: "WOMEN'S STUDIO TEES & GRAPHIC DROPS",
-    subtitle:
-      "Soft bio-washed silhouettes with clean artwork placement and easy size mixing.",
-    ctaLabel: "Shop Women →",
-    target: "collection",
-    category: "WOMEN",
-    image:
-      "https://images.unsplash.com/photo-1503341504253-dff4815485f1?auto=format&fit=crop&w=1600&q=85",
-    objectPosition: "center 18%",
-    partnerText: "WOMEN · BIO-WASH FINISH",
-    poweredBy: "STYLEBHARAT STUDIO",
-    rightBadge: "CUSTOM ARTWORK",
-  },
-  {
-    id: "sb-men-2",
-    badge: "MEN · TEAM & CAMPUS PACKS",
-    title: "BULK COMBO DEALS FOR MEN",
-    subtitle:
-      "Save on 2, 5, and 10+ piece packs for startups, fests, and sports squads.",
-    ctaLabel: "Customize Men's Tee →",
-    target: "customize",
-    category: "MEN",
-    image:
-      "https://images.unsplash.com/photo-1583743814966-8936f5b7be1a?auto=format&fit=crop&w=1600&q=85",
-    objectPosition: "center 20%",
-    partnerText: "MEN · MIXED SIZES",
-    poweredBy: "QUALITY CHECKED",
-    rightBadge: "LOGO READY",
-  },
-  {
-    id: "sb-women-2",
-    badge: "WOMEN · OVERSIZED CAPSULE",
-    title: "STATEMENT PRINTS FOR WOMEN",
-    subtitle:
-      "Drop-shoulder cuts designed for bold graphics, creator merch, and gifting.",
-    ctaLabel: "Customize Women's Tee →",
-    target: "customize",
-    category: "WOMEN",
-    image:
-      "https://images.unsplash.com/photo-1576566588028-4147f3842f27?auto=format&fit=crop&w=1600&q=85",
-    objectPosition: "center 25%",
-    partnerText: "WOMEN · NO-SHRINK WEAVE",
-    poweredBy: "STYLEBHARAT STUDIO",
-    rightBadge: "LIMITED BATCH",
-  },
+// Available logo placement presets for the piece customization modal
+const PIECE_PLACEMENTS = [
+  { name: "Left chest", left: "58%", top: "36%", scale: 0.85 },
+  { name: "Right chest", left: "42%", top: "36%", scale: 0.85 },
+  { name: "Centre chest", left: "50%", top: "42%", scale: 1.0 },
+  { name: "Full front", left: "50%", top: "52%", scale: 1.2 },
 ];
 
-function getDedupKey(item = {}) {
-  const name = String(item?.name || "").trim().toLowerCase();
-  const cat = String(item?.category || "").trim().toLowerCase();
-  const price = Number(item?.price || 0);
-  if (name) return `${name}::${cat}::${price}`;
-  return String(item?.id || "");
-}
-
-function dedupeItems(list = []) {
-  const seen = new Set();
-  const out = [];
-  for (const item of list) {
-    if (!item || typeof item !== "object") continue;
-    const key = getDedupKey(item);
-    if (!key || seen.has(key)) continue;
-    seen.add(key);
-    out.push(item);
-  }
-  return out;
-}
-
+/**
+ * Deduplicates and normalizes image URLs from a product object.
+ */
 function getProductImages(item = {}) {
   const list = [];
   if (Array.isArray(item.images)) {
@@ -112,6 +36,9 @@ function getProductImages(item = {}) {
   return list;
 }
 
+/**
+ * Ensures every product carries consistent `image` and `images` fields.
+ */
 function normalizeProductMedia(item = {}) {
   const imgs = getProductImages(item);
   return {
@@ -121,6 +48,9 @@ function normalizeProductMedia(item = {}) {
   };
 }
 
+/**
+ * Loads admin-saved photos from localStorage safely.
+ */
 function getSavedAdminPhotos() {
   try {
     const raw = localStorage.getItem(ADMIN_MEDIA_KEY);
@@ -131,24 +61,112 @@ function getSavedAdminPhotos() {
   }
 }
 
+/**
+ * Checks whether an item belongs to the Print on Demand / Combo group.
+ */
 function isComboProduct(item) {
   return (
     Boolean(item?.is_combo) ||
-    Boolean(item?.isCombo) ||
-    String(item?.category || "").toUpperCase() === "COMBO" ||
-    String(item?.type || "").toLowerCase() === "combo" ||
-    Number(item?.pack_qty || 0) > 1
+    String(item?.category || "").toUpperCase() === "COMBO"
   );
 }
 
-function ProductCard({ item, onItemAction, onAddProduct, onAddLogo }) {
-  const photos = getProductImages(item);
-  const isCombo = isComboProduct(item);
-  const outOfStock = typeof item.stock === "number" && item.stock <= 0;
-  const packLabel =
-    item.pack_label ||
-    (item.pack_qty > 1 ? `${item.pack_qty} pcs pack` : "Single Custom");
-  const currentSrc = photos[0] || "";
+/**
+ * Smoothly scrolls to a target section ID if present in the DOM.
+ */
+function scrollToSection(id) {
+  document.getElementById(id)?.scrollIntoView({ behavior: "smooth" });
+}
+
+/**
+ * Modal for attaching a logo or custom text to a T-shirt before adding to cart.
+ */
+function PieceLogoModal({ product, onClose, onAddToCart }) {
+  const [size, setSize] = useState("L");
+  const [qty, setQty] = useState(1);
+  const [placement, setPlacement] = useState(PIECE_PLACEMENTS[0].name);
+  const [customText, setCustomText] = useState("");
+  const [logoFile, setLogoFile] = useState(null);
+  const [logoPreviewUrl, setLogoPreviewUrl] = useState("");
+  const [errorMsg, setErrorMsg] = useState("");
+
+  const fileInputRef = useRef(null);
+
+  // Reset modal state whenever the selected product changes
+  useEffect(() => {
+    setSize(product?.sizes?.[0] || "L");
+    setQty(1);
+    setPlacement(PIECE_PLACEMENTS[0].name);
+    setCustomText("");
+    setLogoFile(null);
+    setLogoPreviewUrl("");
+    setErrorMsg("");
+  }, [product]);
+
+  // Revoke generated object URLs on cleanup to prevent memory leaks
+  useEffect(() => {
+    return () => {
+      if (logoPreviewUrl) URL.revokeObjectURL(logoPreviewUrl);
+    };
+  }, [logoPreviewUrl]);
+
+  if (!product) return null;
+
+  const activePlacement =
+    PIECE_PLACEMENTS.find((p) => p.name === placement) || PIECE_PLACEMENTS[0];
+  const isPdf =
+    logoFile &&
+    (logoFile.type === "application/pdf" ||
+      logoFile.name.toLowerCase().endsWith(".pdf"));
+  const unitPrice = Number(product.price || 0);
+
+  const handleFileChange = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 5 * 1024 * 1024) {
+      setErrorMsg("File size must be 5 MB or less.");
+      return;
+    }
+    setErrorMsg("");
+    if (logoPreviewUrl) URL.revokeObjectURL(logoPreviewUrl);
+    setLogoFile(file);
+    setLogoPreviewUrl(URL.createObjectURL(file));
+  };
+
+  const handleRemoveLogo = () => {
+    if (logoPreviewUrl) URL.revokeObjectURL(logoPreviewUrl);
+    setLogoFile(null);
+    setLogoPreviewUrl("");
+    setErrorMsg("");
+    if (fileInputRef.current) fileInputRef.current.value = "";
+  };
+
+  const handleAdd = () => {
+    const hasCustom = Boolean(logoFile || customText.trim());
+    onAddToCart?.({
+      ...product,
+      id: `${product.id || "piece"}-${Date.now()}`,
+      name: product.name,
+      image: product.image || "",
+      qty,
+      size,
+      selectedSize: size,
+      placement,
+      printPlacement: placement,
+      customText: customText.trim() || undefined,
+      designName: logoFile?.name || customText.trim() || "",
+      customDesign: logoFile
+        ? {
+            fileName: logoFile.name,
+            fileSize: logoFile.size,
+            fileType: logoFile.type || "image/png",
+            previewUrl: logoPreviewUrl,
+          }
+        : null,
+      isCustom: hasCustom,
+    });
+    onClose?.();
+  };
 
   return (
     <article
@@ -166,116 +184,281 @@ function ProductCard({ item, onItemAction, onAddProduct, onAddLogo }) {
     >
       <div
         style={{
-          position: "relative",
-          aspectRatio: "4 / 4.3",
-          background: "#f6f4ef",
-          overflow: "hidden",
+          width: "100%",
+          maxWidth: "740px",
+          background: "#ffffff",
+          borderRadius: "14px",
+          padding: "20px",
+          display: "grid",
+          gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))",
+          gap: "20px",
+          boxShadow: "0 24px 60px rgba(0,0,0,0.25)",
         }}
       >
-        {currentSrc && (
-          <img
-            src={currentSrc}
-            alt={item.name}
-            loading="lazy"
-            style={{
-              width: "100%",
-              height: "100%",
-              objectFit: "cover",
-              display: "block",
-            }}
-          />
-        )}
-
-        <span
-          style={{
-            position: "absolute",
-            top: "12px",
-            left: "12px",
-            padding: "4px 10px",
-            borderRadius: "999px",
-            fontSize: "11px",
-            fontWeight: 700,
-            letterSpacing: "0.04em",
-            background: isCombo ? "#946b27" : "#1e1b18",
-            color: "#ffffff",
-          }}
-        >
-          {isCombo ? "COMBO" : "CUSTOM"}
-        </span>
-
-        <div
-          onClick={(e) => e.stopPropagation()}
-          style={{
-            position: "absolute",
-            bottom: "12px",
-            right: "12px",
-            display: "flex",
-            gap: "6px",
-          }}
-        >
-          <button
-            type="button"
-            className="combo-pos-btn"
-            style={{
-              background: "rgba(255,255,255,0.95)",
-              color: "#1e1b18",
-              border: "1px solid #d6cbb7",
-              fontWeight: 700,
-            }}
-            onClick={() => onAddLogo?.({ ...item, image: currentSrc })}
-          >
-            + Logo
-          </button>
-        </div>
-      </div>
-
-      <div
-        className="product-info"
-        style={{ padding: "14px", display: "grid", gap: "10px" }}
-      >
-        <div>
-          <h3 style={{ margin: 0, fontSize: "15px", color: "#1e1b18" }}>
-            {item.name}
-          </h3>
-          <small style={{ color: "#6b6258" }}>{packLabel}</small>
-        </div>
-
         <div
           style={{
+            position: "relative",
+            borderRadius: "12px",
+            background: "#f8f9fa",
+            border: "1px solid #e5e7eb",
+            aspectRatio: "1 / 1.1",
+            overflow: "hidden",
             display: "flex",
             alignItems: "center",
-            justifyContent: "space-between",
-            gap: "8px",
+            justifyContent: "center",
           }}
         >
-          <strong style={{ fontSize: "17px", color: "#1e1b18" }}>
-            ₹{Number(item.price || 0).toLocaleString("en-IN")}
-          </strong>
+          {product.image && (
+            <img
+              src={product.image}
+              alt={product.name}
+              style={{ width: "100%", height: "100%", objectFit: "contain" }}
+            />
+          )}
+
+          {(logoPreviewUrl || isPdf || customText.trim()) && (
+            <div
+              style={{
+                position: "absolute",
+                left: activePlacement.left,
+                top: activePlacement.top,
+                transform: `translate(-50%, -50%) scale(${activePlacement.scale})`,
+                display: "flex",
+                flexDirection: "column",
+                alignItems: "center",
+                gap: "4px",
+                pointerEvents: "none",
+                maxWidth: "110px",
+                textAlign: "center",
+              }}
+            >
+              {logoPreviewUrl && !isPdf && (
+                <img
+                  src={logoPreviewUrl}
+                  alt="User logo"
+                  style={{
+                    maxWidth: "68px",
+                    maxHeight: "68px",
+                    objectFit: "contain",
+                  }}
+                />
+              )}
+              {isPdf && (
+                <span
+                  style={{
+                    fontSize: "10px",
+                    fontWeight: 700,
+                    padding: "3px 6px",
+                    borderRadius: "4px",
+                    background: "rgba(255,255,255,0.92)",
+                    color: "#111827",
+                  }}
+                >
+                  {logoFile?.name}
+                </span>
+              )}
+              {customText.trim() && (
+                <span
+                  style={{
+                    fontSize: "12px",
+                    fontWeight: 800,
+                    color: "#ffffff",
+                    textShadow: "0 1px 3px rgba(0,0,0,0.75)",
+                    wordBreak: "break-word",
+                  }}
+                >
+                  {customText.trim()}
+                </span>
+              )}
+            </div>
+          )}
+        </div>
+
+        <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
+          <div
+            style={{
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center",
+            }}
+          >
+            <div>
+              <h3 style={{ margin: 0, fontSize: "17px" }}>{product.name}</h3>
+              <small style={{ color: "#64748b" }}>
+                ₹{unitPrice.toLocaleString("en-IN")} per piece
+              </small>
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              style={{
+                border: "none",
+                background: "transparent",
+                fontSize: "16px",
+                cursor: "pointer",
+              }}
+            >
+              ✕
+            </button>
+          </div>
+
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".png,.jpg,.jpeg,.webp,.pdf"
+            onChange={handleFileChange}
+            hidden
+          />
+
+          <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              style={{
+                flex: 1,
+                padding: "9px 12px",
+                borderRadius: "8px",
+                border: "1px solid #cbd5e1",
+                background: "#f8fafc",
+                fontSize: "12.5px",
+                fontWeight: 700,
+                cursor: "pointer",
+                textAlign: "left",
+                overflow: "hidden",
+                textOverflow: "ellipsis",
+                whiteSpace: "nowrap",
+              }}
+            >
+              {logoFile ? `Logo: ${logoFile.name}` : "+ Upload Your Logo"}
+            </button>
+            {logoFile && (
+              <button
+                type="button"
+                onClick={handleRemoveLogo}
+                style={{
+                  padding: "9px 10px",
+                  borderRadius: "8px",
+                  border: "1px solid #fecaca",
+                  background: "#fef2f2",
+                  color: "#dc2626",
+                  fontSize: "12px",
+                  fontWeight: 700,
+                  cursor: "pointer",
+                }}
+              >
+                Remove
+              </button>
+            )}
+          </div>
+
+          {errorMsg && (
+            <small style={{ color: "#dc2626", fontWeight: 600 }}>
+              {errorMsg}
+            </small>
+          )}
+
+          <input
+            type="text"
+            placeholder="Optional text on T-shirt"
+            value={customText}
+            onChange={(e) => setCustomText(e.target.value)}
+            style={{
+              padding: "8px 10px",
+              borderRadius: "8px",
+              border: "1px solid #cbd5e1",
+              fontSize: "12.5px",
+            }}
+          />
+
+          <div>
+            <div
+              style={{ fontSize: "12px", fontWeight: 700, marginBottom: "6px" }}
+            >
+              Logo Position
+            </div>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
+              {PIECE_PLACEMENTS.map((p) => (
+                <button
+                  key={p.name}
+                  type="button"
+                  onClick={() => setPlacement(p.name)}
+                  style={{
+                    padding: "6px 10px",
+                    borderRadius: "7px",
+                    border:
+                      placement === p.name
+                        ? "1.5px solid #ea580c"
+                        : "1px solid #e2e8f0",
+                    background: placement === p.name ? "#fff7ed" : "#ffffff",
+                    fontSize: "12px",
+                    fontWeight: 600,
+                    cursor: "pointer",
+                  }}
+                >
+                  {p.name}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
+            <select
+              value={size}
+              onChange={(e) => setSize(e.target.value)}
+              style={{
+                padding: "8px 10px",
+                borderRadius: "7px",
+                border: "1px solid #cbd5e1",
+              }}
+            >
+              {(product.sizes || ["S", "M", "L", "XL", "XXL"]).map((sz) => (
+                <option key={sz} value={sz}>
+                  {sz}
+                </option>
+              ))}
+            </select>
+
+            <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+              <button
+                type="button"
+                onClick={() => setQty((q) => Math.max(1, q - 1))}
+              >
+                −
+              </button>
+              <strong>{qty}</strong>
+              <button type="button" onClick={() => setQty((q) => q + 1)}>
+                +
+              </button>
+            </div>
+          </div>
 
           <button
             type="button"
-            className="btn-primary"
-            style={{ padding: "7px 12px", fontSize: "12px" }}
-            disabled={outOfStock}
-            onClick={(e) => {
-              e.stopPropagation();
-              onAddProduct?.({
-                ...item,
-                image: currentSrc,
-                qty: isCombo ? Math.max(2, Number(item.pack_qty || 2)) : 1,
-                isBulk: isCombo,
-                isCombo,
-              });
+            onClick={handleAdd}
+            style={{
+              marginTop: "auto",
+              padding: "11px 14px",
+              borderRadius: "8px",
+              border: "none",
+              background: "#ea580c",
+              color: "#ffffff",
+              fontWeight: 700,
+              fontSize: "13.5px",
+              cursor: "pointer",
             }}
           >
-            {outOfStock ? "Sold Out" : "Add"}
+            ADD TO CART · ₹{(unitPrice * qty).toLocaleString("en-IN")}
           </button>
         </div>
       </div>
-    </article>
+    </div>
   );
 }
 
+/**
+ * Main Home page combining the full-width Hero slideshow, section jump pills,
+ * Categories, and the unified Products grid.
+ */
 function Home({
   products = [],
   combos = [],
@@ -290,12 +473,9 @@ function Home({
   const [selectedCategory, setSelectedCategory] = useState("ALL");
   const [customFilter, setCustomFilter] = useState("ALL");
   const [adminPhotos, setAdminPhotos] = useState(() => getSavedAdminPhotos());
+  const [logoTargetItem, setLogoTargetItem] = useState(null);
 
-  const activeSlides = useMemo(
-    () => (Array.isArray(slides) && slides.length > 0 ? slides : PROMO_BANNERS),
-    [slides]
-  );
-
+  // Sync admin-uploaded media across tabs and in-app events
   useEffect(() => {
     const syncPhotos = () => setAdminPhotos(getSavedAdminPhotos());
     window.addEventListener(MEDIA_UPDATED_EVENT, syncPhotos);
@@ -306,166 +486,177 @@ function Home({
     };
   }, []);
 
-  const { singles, combosList, combinedList } = useMemo(() => {
-    const base = dedupeItems([
-      ...(Array.isArray(combos) ? combos : []).map(normalizeProductMedia),
-      ...(Array.isArray(products) ? products : []).map(normalizeProductMedia),
-    ]);
-    const baseKeys = new Set(base.map(getDedupKey));
-    const uniqueAdmin = adminPhotos.filter(
-      (p) => !baseKeys.has(getDedupKey(p))
+  const { singleCatalogueProducts, printOnDemandProducts } = useMemo(() => {
+    const propList = (Array.isArray(products) ? products : []).map(
+      normalizeProductMedia
     );
-    const all = dedupeItems([...base, ...uniqueAdmin]);
+    const existingIds = new Set(propList.map((p) => String(p?.id || "")));
+    const uniqueAdminPhotos = adminPhotos.filter(
+      (p) => !existingIds.has(String(p?.id || ""))
+    );
 
-    const cList = all.filter(isComboProduct);
-    const sList = all.filter((i) => !isComboProduct(i));
+    const combined = [...uniqueAdminPhotos, ...propList];
+    const singles = combined.filter((item) => !isComboProduct(item));
+
+    const seenIds = new Set();
+    const unifiedPod = combined
+      .filter((item) => {
+        const key = String(item?.id || item?.name || "");
+        if (!key || seenIds.has(key)) return false;
+        seenIds.add(key);
+        return true;
+      })
+      .map((item) => ({
+        ...item,
+        pack_qty: 1,
+        pack_label: "from 1 pc",
+      }));
 
     return {
-      singles: sList,
-      combosList: cList,
-      combinedList: dedupeItems([...cList, ...sList]),
+      singleCatalogueProducts: singles,
+      printOnDemandProducts: unifiedPod,
     };
   }, [products, combos, adminPhotos]);
 
   const handleSelectCategory = (cat) => {
     const upper = (cat || "ALL").toUpperCase();
-    setSelectedCategory(upper);
-    onOpenCollection?.(upper);
+    const slugPath =
+      upper === "ALL" ? "/collection" : `/collection/${upper.toLowerCase()}`;
+
+    if (typeof onOpenCollection === "function") {
+      onOpenCollection(upper);
+      return;
+    }
+
+    try {
+      window.history.pushState({}, "", slugPath);
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    } catch {
+      window.location.hash = `#${slugPath}`;
+    }
   };
 
-  const visibleItems = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    const list =
-      customFilter === "COMBO"
-        ? combosList
-        : customFilter === "SINGLE"
-        ? singles
-        : combinedList;
-
-    return list.filter((item) => {
-      const matchesCat =
-        selectedCategory === "ALL" ||
-        String(item.category || "").toUpperCase() === selectedCategory;
-      const matchesSearch =
-        !q ||
-        String(item.name || "").toLowerCase().includes(q) ||
-        String(item.category || "").toLowerCase().includes(q);
-      return matchesCat && matchesSearch;
+  const handleAddLogoToPiece = (item) => {
+    if (!item) {
+      onNavigate?.("customize");
+      return;
+    }
+    if (typeof onSelectCombo === "function") {
+      onSelectCombo({
+        ...item,
+        min_pcs: 1,
+        pack_qty: 1,
+        pack_label: "from 1 pc",
+      });
+      return;
+    }
+    setLogoTargetItem({
+      ...item,
+      pack_qty: 1,
+      pack_label: "from 1 pc",
     });
-  }, [
-    customFilter,
-    combosList,
-    singles,
-    combinedList,
-    selectedCategory,
-    searchQuery,
-  ]);
+    onStartCustomize?.({
+      ...item,
+      openLogoUpload: true,
+      defaultQty: 1,
+      isBulk: false,
+    });
+  };
 
-  const handleAction = (item) => {
-    if (isComboProduct(item) && onSelectCombo) {
-      onSelectCombo(item);
-      return;
-    }
-    if (onStartCustomize) {
-      onStartCustomize({ ...item, isCombo: isComboProduct(item) });
-      return;
-    }
-    onNavigate?.("customize");
+  const jumpToView = (viewName, sectionId) => {
+    setActiveView(viewName);
+    requestAnimationFrame(() => scrollToSection(sectionId));
   };
 
   return (
-    <div
-      className="home-dual-page home-look-v2"
-      style={{ maxWidth: "1360px", margin: "0 auto", paddingBottom: "48px" }}
-    >
-      <PromoBannerSlideshow
-        slides={activeSlides}
-        autoPlayMs={4200}
-        onNavigate={onNavigate}
-        onSelectCategory={handleSelectCategory}
-        onShopClick={() => {
-          document
-            .getElementById("custom-section")
-            ?.scrollIntoView({ behavior: "smooth" });
-        }}
-      />
-
-      <div style={{ padding: "0 16px", marginTop: "12px" }}>
-        <Categories
-          selectedCategory={selectedCategory}
-          onSelectCategory={handleSelectCategory}
+    <div className="home-dual-page home-look-v2">
+      <div className="hero-frame-wrap">
+        <Hero
+          onShopClick={() => jumpToView("CATALOGUE", "catalogue-section")}
+          onCustomizeClick={() => onNavigate?.("customize")}
+          onJumpToView={jumpToView}
         />
       </div>
 
-      <section
-        id="custom-section"
-        className="home-mode-block custom-mode-block"
-        style={{ margin: "32px 16px 0", borderRadius: "16px" }}
-      >
-        <div
-          className="mode-banner-header"
-          style={{
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: "center",
-            flexWrap: "wrap",
-            gap: "12px",
-            marginBottom: "18px",
-          }}
+      <div className="mode-jump-bar" aria-label="Sections">
+        <button
+          type="button"
+          className={`mode-pill ${
+            activeView === "CATALOGUE" ? "is-active" : ""
+          }`}
+          onClick={() => jumpToView("CATALOGUE", "catalogue-section")}
         >
+          <span>01</span>
           <div>
-            <p className="eyebrow" style={{ margin: 0 }}>
-              CURATED &amp; PRINT-READY
-            </p>
-            <h2 style={{ margin: "2px 0 0" }}>CUSTOMIZED &amp; COMBO</h2>
+            <strong>STYLEBHARAT ORIGINALS</strong>
           </div>
+        </button>
 
-          <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
-            <button
-              type="button"
-              className={customFilter === "ALL" ? "btn-primary" : "btn-outline"}
-              onClick={() => setCustomFilter("ALL")}
-            >
-              All ({combinedList.length})
-            </button>
-            <button
-              type="button"
-              className={
-                customFilter === "SINGLE" ? "btn-primary" : "btn-outline"
-              }
-              onClick={() => setCustomFilter("SINGLE")}
-            >
-              Single Custom ({singles.length})
-            </button>
-            <button
-              type="button"
-              className={customFilter === "COMBO" ? "btn-primary" : "btn-outline"}
-              onClick={() => setCustomFilter("COMBO")}
-            >
-              Combo Packs ({combosList.length})
-            </button>
-          </div>
-        </div>
-
-        <div
-          className="pinterest-grid"
-          style={{
-            display: "grid",
-            gridTemplateColumns: "repeat(auto-fill, minmax(250px, 1fr))",
-            gap: "18px",
-          }}
+        <button
+          type="button"
+          className={`mode-pill mode-pill-custom ${
+            activeView === "COMBO" ? "is-active" : ""
+          }`}
+          onClick={() => jumpToView("COMBO", "shop")}
         >
-          {visibleItems.map((item, idx) => (
-            <ProductCard
-              key={getDedupKey(item) || idx}
-              item={item}
-              onItemAction={handleAction}
-              onAddProduct={onAddProduct}
-              onAddLogo={(target) => handleAction(target)}
-            />
-          ))}
-        </div>
+          <span>02</span>
+          <div>
+            <strong>PRINT ON DEMAND</strong>
+          </div>
+        </button>
+      </div>
+
+      <section
+        id="catalogue-section"
+        className="home-mode-block catalogue-mode-block"
+      >
+
+        <Categories
+          selectedCategory={selectedCategory}
+          onSelectCategory={handleCategorySelect}
+        />
+
+        {selectedCategory !== "ALL" && (
+          <div className="fabric-swatch-strip">
+            <p>
+              <strong>{selectedCategory}</strong>
+            </p>
+            <button
+              type="button"
+              className="reset-filter-btn"
+              onClick={() => setSelectedCategory("ALL")}
+            >
+              ALL
+            </button>
+          </div>
+        )}
+
+        <Products
+          products={
+            activeView === "COMBO"
+              ? printOnDemandProducts
+              : singleCatalogueProducts.length > 0
+              ? singleCatalogueProducts
+              : undefined
+          }
+          selectedCategory={activeView === "COMBO" ? "ALL" : selectedCategory}
+          searchQuery={searchQuery}
+          onCustomizeClick={(prod) => handleAddLogoToPiece(prod)}
+          onQuickAdd={onAddProduct}
+          onOpenCustomizePage={() => onNavigate?.("customize")}
+        />
       </section>
+
+      {logoTargetItem && (
+        <PieceLogoModal
+          product={logoTargetItem}
+          onClose={() => setLogoTargetItem(null)}
+          onAddToCart={(itemWithLogo) => {
+            onAddProduct?.(itemWithLogo);
+            setLogoTargetItem(null);
+          }}
+        />
+      )}
     </div>
   );
 }
